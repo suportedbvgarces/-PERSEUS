@@ -1,0 +1,1 @@
+{"produto_id":"string","produto_nome":"string","tipo":"entrada|saida|ajuste","quantidade":"number","saldo":"number","motivo":"string","responsavel":"string","data":"datetime"}

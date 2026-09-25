@@ -1,0 +1,1 @@
+{"campanha":"string","canal":"google_ads|facebook_ads|instagram|email|whatsapp|outros","investimento":"number","resultado":"number","roi":"number","responsavel":"string","data_inicio":"date","data_fim":"date","status":"planejada|ativa|concluida|cancelada"}

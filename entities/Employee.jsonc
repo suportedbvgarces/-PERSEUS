@@ -1,0 +1,1 @@
+{"nome":"string","cargo":"string","salario":"number","admissao":"date","status":"ativo|afastado|demitido","setor":"string","documentos":"string"}

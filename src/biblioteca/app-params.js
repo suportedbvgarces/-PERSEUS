@@ -1,0 +1,1 @@
+export const appParams = { appId: 'perseus-local', token: null };

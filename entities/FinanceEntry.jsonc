@@ -1,0 +1,1 @@
+{"tipo":"entrada|saida","categoria":"string","descricao":"string","valor":"number","data":"date","responsavel":"string","status":"previsto|realizado|cancelado","forma_pagamento":"pix|boleto|cartao|dinheiro|transferencia"}
