@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { base44 } from '@/API/base44Client';
 import { StatCard, Card, Badge, formatCurrency, formatDate } from '@/componentes/ui-kit';
 import { Link } from 'react-router-dom';
-import { DollarSign, ShoppingCart, Users, Package, TrendingUp, TrendingDown, AlertTriangle, Target, ArrowRight, Percent } from 'lucide-react';
+import { DollarSign, ShoppingCart, Users, Package, TrendingUp, TrendingDown, AlertTriangle, Target, ArrowRight } from 'lucide-react';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 
 export default function Dashboard() {
@@ -13,21 +13,11 @@ export default function Dashboard() {
     (async () => {
       try {
 
-        // Migra dados antigos que estavam salvos so neste navegador (localStorage)
         try {
           const antigo = JSON.parse(localStorage.getItem('perseus_data') || 'null');
           if (antigo && !localStorage.getItem('perseus_migrado')) {
             const entidades = ['Client','Product','Order','FinanceEntry','Checklist','Manual','MarketingCampaign','StockMovement','Contract','Document','Employee','ActivityLog'];
-            let totalAntigo = 0;
-            for (const ent of entidades) totalAntigo += (antigo[ent] || []).length;
-            if (totalAntigo > 0) {
-              for (const ent of entidades) {
-                for (const item of (antigo[ent] || [])) {
-                  const { id, created_date, updated_date, ...dados } = item;
-                  await base44.entities[ent].create(dados);
-                }
-              }
-            }
+            for (const ent of entidades) for (const item of (antigo[ent] || [])) { const { id, created_date, updated_date, ...dados } = item; await base44.entities[ent].create(dados); }
             localStorage.setItem('perseus_migrado', '1');
           }
         } catch (e) { console.error('migracao', e); }
@@ -45,11 +35,7 @@ export default function Dashboard() {
         orders.forEach(o => { statusMap[o.status] = (statusMap[o.status] || 0) + 1; });
         const statusColors = { recebido:'#3b82f6', separacao:'#8b5cf6', embalagem:'#f59e0b', envio:'#06b6d4', entregue:'#10b981', cancelado:'#ef4444' };
         const ordersByStatus = Object.entries(statusMap).map(([name, value]) => ({ name, value, fill: statusColors[name] || '#94a3b8' }));
-        const validos = orders.filter(o => o.status !== 'cancelado');
-        const ticketMedio = validos.length ? faturamento / validos.length : 0;
-        const estoqueParado = products.filter(p => Number(p.estoque) > Number(p.estoque_minimo || 0) * 3).length;
-        const margem = faturamento > 0 ? ((entradas - saidas) / faturamento) * 100 : 0;
-        setData({ ticketMedio, estoqueParado, margem, faturamento, lucro: entradas - saidas, entradas, saidas, totalPedidos: orders.length, totalClientes: clients.length, totalProdutos: products.length, pedidosEntregues: orders.filter(o => o.status === 'entregue').length, recentOrders: orders.slice(0, 5), lowStock, ordersByStatus });
+        setData({ faturamento, lucro: entradas - saidas, entradas, saidas, totalPedidos: orders.length, totalClientes: clients.length, totalProdutos: products.length, pedidosEntregues: orders.filter(o => o.status === 'entregue').length, recentOrders: orders.slice(0, 5), lowStock, ordersByStatus });
       } catch (e) { console.error(e); }
       finally { setLoading(false); }
     })();
@@ -65,23 +51,16 @@ export default function Dashboard() {
         <h1 className="text-3xl font-bold text-slate-900 tracking-tight mt-1">Dashboard</h1>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <Link to="/financeiro" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
+        <StatCard title="Faturamento" value={formatCurrency(d.faturamento)} icon={DollarSign} color="emerald" trend="Total de pedidos não cancelados" />
         <StatCard title="Lucro" value={formatCurrency(d.lucro)} icon={d.lucro >= 0 ? TrendingUp : TrendingDown} color={d.lucro >= 0 ? 'blue' : 'red'} trend={'Entradas: ' + formatCurrency(d.entradas)} />
-        <Link to="/pedidos" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
-        <Link to="/clientes" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
+        <StatCard title="Pedidos" value={d.totalPedidos || 0} icon={ShoppingCart} color="purple" trend={(d.pedidosEntregues || 0) + ' entregues'} />
+        <StatCard title="Clientes" value={d.totalClientes || 0} icon={Users} color="cyan" trend="Cadastrados no sistema" />
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <Link to="/produtos" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
-        <Link to="/financeiro" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
-        <Link to="/estoque" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
-        <Link to="/pedidos" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
-      </div>
-      <h2 className="text-lg font-bold text-slate-900 mb-4">Indicadores (KPIs)</h2>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <Link to="/pedidos" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"><StatCard title="Ticket Médio" value={formatCurrency(d.ticketMedio)} icon={DollarSign} color="emerald" /></Link>
-        <Link to="/financeiro" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"><StatCard title="Margem Média" value={(d.margem || 0).toFixed(1) + '%'} icon={Percent} color="blue" /></Link>
-        <Link to="/financeiro" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"><StatCard title="Faturamento Total" value={formatCurrency(d.faturamento)} icon={TrendingUp} color="purple" /></Link>
-        <Link to="/estoque" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"><StatCard title="Estoque Parado" value={d.estoqueParado || 0} icon={Package} color="red" trend="Produtos com estoque muito acima do mínimo" /></Link>
+        <StatCard title="Produtos" value={d.totalProdutos || 0} icon={Package} color="amber" />
+        <StatCard title="Despesas" value={formatCurrency(d.saidas)} icon={TrendingDown} color="red" />
+        <StatCard title="Estoque baixo" value={d.lowStock?.length || 0} icon={AlertTriangle} color="amber" trend="Produtos abaixo do mínimo" />
+        <StatCard title="Pedidos entregues" value={d.pedidosEntregues || 0} icon={Target} color="emerald" />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         <Card className="lg:col-span-2 p-6">
@@ -105,10 +84,10 @@ export default function Dashboard() {
           </div>
           <div className="space-y-2">
             {d.recentOrders?.length ? d.recentOrders.map(o => (
-              <Link key={o.id} to="/pedidos" className="flex items-center justify-between py-2.5 border-b border-slate-100 last:border-0 hover:bg-slate-50 rounded px-1 -mx-1">
+              <div key={o.id} className="flex items-center justify-between py-2.5 border-b border-slate-100 last:border-0">
                 <div><p className="text-sm font-medium text-slate-800">{o.cliente_nome}</p><p className="text-xs text-slate-400">{formatDate(o.data || o.created_date)}</p></div>
                 <div className="text-right"><p className="text-sm font-semibold">{formatCurrency(o.valor)}</p><Badge variant={o.status === 'entregue' ? 'success' : o.status === 'cancelado' ? 'danger' : 'info'}>{o.status}</Badge></div>
-              </Link>
+              </div>
             )) : <p className="text-sm text-slate-400 text-center py-10">Nenhum pedido ainda</p>}
           </div>
         </Card>
