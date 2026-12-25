@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { base44 } from '@/API/base44Client';
 import { StatCard, Card, Badge, formatCurrency, formatDate } from '@/componentes/ui-kit';
 import { Link } from 'react-router-dom';
-import { DollarSign, ShoppingCart, Users, Package, TrendingUp, TrendingDown, AlertTriangle, Target, ArrowRight } from 'lucide-react';
+import { DollarSign, ShoppingCart, Users, Package, TrendingUp, TrendingDown, AlertTriangle, Target, ArrowRight, Percent } from 'lucide-react';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 
 export default function Dashboard() {
@@ -45,7 +45,11 @@ export default function Dashboard() {
         orders.forEach(o => { statusMap[o.status] = (statusMap[o.status] || 0) + 1; });
         const statusColors = { recebido:'#3b82f6', separacao:'#8b5cf6', embalagem:'#f59e0b', envio:'#06b6d4', entregue:'#10b981', cancelado:'#ef4444' };
         const ordersByStatus = Object.entries(statusMap).map(([name, value]) => ({ name, value, fill: statusColors[name] || '#94a3b8' }));
-        setData({ faturamento, lucro: entradas - saidas, entradas, saidas, totalPedidos: orders.length, totalClientes: clients.length, totalProdutos: products.length, pedidosEntregues: orders.filter(o => o.status === 'entregue').length, recentOrders: orders.slice(0, 5), lowStock, ordersByStatus });
+        const validos = orders.filter(o => o.status !== 'cancelado');
+        const ticketMedio = validos.length ? faturamento / validos.length : 0;
+        const estoqueParado = products.filter(p => Number(p.estoque) > Number(p.estoque_minimo || 0) * 3).length;
+        const margem = faturamento > 0 ? ((entradas - saidas) / faturamento) * 100 : 0;
+        setData({ ticketMedio, estoqueParado, margem, faturamento, lucro: entradas - saidas, entradas, saidas, totalPedidos: orders.length, totalClientes: clients.length, totalProdutos: products.length, pedidosEntregues: orders.filter(o => o.status === 'entregue').length, recentOrders: orders.slice(0, 5), lowStock, ordersByStatus });
       } catch (e) { console.error(e); }
       finally { setLoading(false); }
     })();
@@ -71,6 +75,13 @@ export default function Dashboard() {
         <Link to="/financeiro" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
         <Link to="/estoque" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
         <Link to="/pedidos" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
+      </div>
+      <h2 className="text-lg font-bold text-slate-900 mb-4">Indicadores (KPIs)</h2>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <Link to="/pedidos" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"><StatCard title="Ticket Médio" value={formatCurrency(d.ticketMedio)} icon={DollarSign} color="emerald" /></Link>
+        <Link to="/financeiro" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"><StatCard title="Margem Média" value={(d.margem || 0).toFixed(1) + '%'} icon={Percent} color="blue" /></Link>
+        <Link to="/financeiro" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"><StatCard title="Faturamento Total" value={formatCurrency(d.faturamento)} icon={TrendingUp} color="purple" /></Link>
+        <Link to="/estoque" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"><StatCard title="Estoque Parado" value={d.estoqueParado || 0} icon={Package} color="red" trend="Produtos com estoque muito acima do mínimo" /></Link>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         <Card className="lg:col-span-2 p-6">
