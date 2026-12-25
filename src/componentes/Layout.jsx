@@ -11,7 +11,6 @@ const modules = [
     { label: 'Checklists', path: '/checklists', icon: CheckSquare },
   ]},
   { label: 'Gestão', icon: TrendingUp, items: [
-    { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { label: 'Financeiro', path: '/financeiro', icon: DollarSign },
     { label: 'Relatórios', path: '/relatorios', icon: BarChart3 },
     { label: 'Indicadores', path: '/indicadores', icon: TrendingUp },
@@ -60,6 +59,11 @@ export default function Layout() {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <NavLink to="/dashboard" onClick={() => setOpen(false)}
+          className={({ isActive }) => 'flex items-center gap-2.5 px-3 py-2.5 mb-2 rounded-lg text-sm font-semibold transition-all ' + (isActive ? 'bg-cyan-500/20 text-cyan-300' : 'bg-slate-900 text-white hover:bg-slate-800')}>
+          <LayoutDashboard className="w-5 h-5 shrink-0" />
+          Dashboard
+        </NavLink>
         {modules.map((mod, idx) => {
           const ModIcon = mod.icon;
           const isExpanded = expanded[idx];
