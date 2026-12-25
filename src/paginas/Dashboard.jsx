@@ -12,6 +12,25 @@ export default function Dashboard() {
   useEffect(() => {
     (async () => {
       try {
+
+        // Migra dados antigos que estavam salvos so neste navegador (localStorage)
+        try {
+          const antigo = JSON.parse(localStorage.getItem('perseus_data') || 'null');
+          if (antigo && !localStorage.getItem('perseus_migrado')) {
+            const entidades = ['Client','Product','Order','FinanceEntry','Checklist','Manual','MarketingCampaign','StockMovement','Contract','Document','Employee','ActivityLog'];
+            let totalAntigo = 0;
+            for (const ent of entidades) totalAntigo += (antigo[ent] || []).length;
+            if (totalAntigo > 0) {
+              for (const ent of entidades) {
+                for (const item of (antigo[ent] || [])) {
+                  const { id, created_date, updated_date, ...dados } = item;
+                  await base44.entities[ent].create(dados);
+                }
+              }
+            }
+            localStorage.setItem('perseus_migrado', '1');
+          }
+        } catch (e) { console.error('migracao', e); }
         const [orders, clients, products, finance] = await Promise.all([
           base44.entities.Order.list('-created_date', 200),
           base44.entities.Client.list('-created_date', 200),
