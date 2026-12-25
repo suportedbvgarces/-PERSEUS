@@ -42,16 +42,16 @@ export default function Dashboard() {
         <h1 className="text-3xl font-bold text-slate-900 tracking-tight mt-1">Dashboard</h1>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard title="Faturamento" value={formatCurrency(d.faturamento)} icon={DollarSign} color="emerald" trend="Total de pedidos não cancelados" />
+        <Link to="/financeiro" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
         <StatCard title="Lucro" value={formatCurrency(d.lucro)} icon={d.lucro >= 0 ? TrendingUp : TrendingDown} color={d.lucro >= 0 ? 'blue' : 'red'} trend={'Entradas: ' + formatCurrency(d.entradas)} />
-        <StatCard title="Pedidos" value={d.totalPedidos || 0} icon={ShoppingCart} color="purple" trend={(d.pedidosEntregues || 0) + ' entregues'} />
-        <StatCard title="Clientes" value={d.totalClientes || 0} icon={Users} color="cyan" trend="Cadastrados no sistema" />
+        <Link to="/pedidos" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
+        <Link to="/clientes" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <StatCard title="Produtos" value={d.totalProdutos || 0} icon={Package} color="amber" />
-        <StatCard title="Despesas" value={formatCurrency(d.saidas)} icon={TrendingDown} color="red" />
-        <StatCard title="Estoque baixo" value={d.lowStock?.length || 0} icon={AlertTriangle} color="amber" trend="Produtos abaixo do mínimo" />
-        <StatCard title="Pedidos entregues" value={d.pedidosEntregues || 0} icon={Target} color="emerald" />
+        <Link to="/produtos" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
+        <Link to="/financeiro" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
+        <Link to="/estoque" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
+        <Link to="/pedidos" className="block transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer"></Link>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         <Card className="lg:col-span-2 p-6">
@@ -75,10 +75,10 @@ export default function Dashboard() {
           </div>
           <div className="space-y-2">
             {d.recentOrders?.length ? d.recentOrders.map(o => (
-              <div key={o.id} className="flex items-center justify-between py-2.5 border-b border-slate-100 last:border-0">
+              <Link key={o.id} to="/pedidos" className="flex items-center justify-between py-2.5 border-b border-slate-100 last:border-0 hover:bg-slate-50 rounded px-1 -mx-1">
                 <div><p className="text-sm font-medium text-slate-800">{o.cliente_nome}</p><p className="text-xs text-slate-400">{formatDate(o.data || o.created_date)}</p></div>
                 <div className="text-right"><p className="text-sm font-semibold">{formatCurrency(o.valor)}</p><Badge variant={o.status === 'entregue' ? 'success' : o.status === 'cancelado' ? 'danger' : 'info'}>{o.status}</Badge></div>
-              </div>
+              </Link>
             )) : <p className="text-sm text-slate-400 text-center py-10">Nenhum pedido ainda</p>}
           </div>
         </Card>
