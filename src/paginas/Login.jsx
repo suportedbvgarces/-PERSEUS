@@ -1,48 +1,59 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/biblioteca/AuthContext';
 import AuthLayout from '@/componentes/AuthLayout';
 import { Button } from '@/componentes/ui/button';
 import { Input } from '@/componentes/ui/input';
 import { Label } from '@/componentes/ui/label';
-import GoogleIcon from '@/componentes/GoogleIcon';
+import { authApi } from '@/API/base44Client';
 
 export default function Login() {
-  const [email, setEmail] = useState('admin@perseus.com');
-  const [password, setPassword] = useState('admin');
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
 
-  const handleSubmit = (e) => {
+  useEffect(() => { authApi.status().then((s) => setNeedsSetup(!!s.needsSetup)).catch(() => {}); }, []);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (email === 'admin@perseus.com' && password === 'admin') {
-      login({ full_name: 'Administrador PERSEUS', email, role: 'administrador' });
+    setError(''); setLoading(true);
+    try {
+      const data = needsSetup
+        ? await authApi.setup({ full_name: fullName, email, password })
+        : await authApi.login({ email, password });
+      login(data.user, data.token);
       navigate('/dashboard');
-    } else {
-      setError('Credenciais inválidas. Use admin@perseus.com / admin');
-    }
+    } catch (err) {
+      setError(err.message || 'Não foi possível entrar.');
+    } finally { setLoading(false); }
   };
 
   return (
     <AuthLayout>
-      <h2 className="text-2xl font-bold text-slate-900 mb-1">Entrar</h2>
-      <p className="text-sm text-slate-500 mb-6">Acesse sua conta PERSEUS</p>
+      <h2 className="text-2xl font-bold text-slate-900 mb-1">{needsSetup ? 'Criar administrador' : 'Entrar'}</h2>
+      <p className="text-sm text-slate-500 mb-6">{needsSetup ? 'Primeiro acesso: crie a conta de administrador do PERSEUS' : 'Acesse sua conta PERSEUS'}</p>
       <form onSubmit={handleSubmit} className="space-y-4">
+        {needsSetup && (
+          <div>
+            <Label>Nome completo</Label>
+            <Input value={fullName} onChange={e => setFullName(e.target.value)} required />
+          </div>
+        )}
         <div>
           <Label>E-mail</Label>
           <Input type="email" value={email} onChange={e => setEmail(e.target.value)} required />
         </div>
         <div>
           <Label>Senha</Label>
-          <Input type="password" value={password} onChange={e => setPassword(e.target.value)} required />
+          <Input type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={6} />
         </div>
         {error && <p className="text-red-500 text-sm">{error}</p>}
-        <Button type="submit" className="w-full">Entrar</Button>
-        <button type="button" className="w-full flex items-center justify-center gap-2 border rounded-lg py-2 text-sm hover:bg-slate-50">
-          <GoogleIcon /> Entrar com Google
-        </button>
-        <p className="text-xs text-center text-slate-400 mt-4">Use admin@perseus.com / admin</p>
+        <Button type="submit" className="w-full" disabled={loading}>{loading ? 'Aguarde...' : needsSetup ? 'Criar e entrar' : 'Entrar'}</Button>
       </form>
     </AuthLayout>
   );

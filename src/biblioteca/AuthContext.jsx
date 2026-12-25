@@ -16,8 +16,8 @@ export function AuthProvider({ children }) {
     setAuthChecked(true);
   }, []);
 
-  const login = (userData) => { setUser(userData); setIsAuthenticated(true); localStorage.setItem('perseus_user', JSON.stringify(userData)); };
-  const logout = () => { setUser(null); setIsAuthenticated(false); localStorage.removeItem('perseus_user'); };
+  const login = (userData, token) => { setUser(userData); setIsAuthenticated(true); localStorage.setItem('perseus_user', JSON.stringify(userData)); if (token) localStorage.setItem('perseus_token', token); };
+  const logout = () => { setUser(null); setIsAuthenticated(false); localStorage.removeItem('perseus_user'); localStorage.removeItem('perseus_token'); };
   const navigateToLogin = () => { window.location.href = '/login'; };
 
   return (
