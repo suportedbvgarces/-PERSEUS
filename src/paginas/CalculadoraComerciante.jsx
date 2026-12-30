@@ -14,7 +14,9 @@ const fmtNum = (v) => new Intl.NumberFormat('pt-BR').format(v);
 
 export default function CalculadoraComerciante() {
   // Pré-preenchido com o exemplo da água: R$ 700, fardo de 12 por R$ 8, venda a R$ 5.
+  const [modo, setModo] = useState('valor'); // 'valor' ou 'quantidade'
   const [investimento, setInvestimento] = useState('700');
+  const [qtdFardos, setQtdFardos] = useState('50');
   const [precoPacote, setPrecoPacote] = useState('8');
   const [unidadesPacote, setUnidadesPacote] = useState('12');
   const [precoVenda, setPrecoVenda] = useState('5');
@@ -27,7 +29,9 @@ export default function CalculadoraComerciante() {
     const pv = parseBR(precoVenda);
     const oc = parseBR(outrosCustos);
 
-    const pacotes = pp > 0 ? Math.floor(inv / pp) : 0;
+    const pacotes = modo === 'quantidade'
+      ? Math.max(Math.floor(parseBR(qtdFardos)), 0)
+      : (pp > 0 ? Math.floor(inv / pp) : 0);
     const unidades = pacotes * Math.max(up, 0);
     const custoMercadoria = pacotes * pp;
     const custoTotal = custoMercadoria + oc;
@@ -39,7 +43,7 @@ export default function CalculadoraComerciante() {
     const equilibrio = pv > 0 ? Math.ceil(custoTotal / pv) : 0;
 
     return { pacotes, unidades, custoTotal, sobra, custoUnidade, receita, lucro, margem, equilibrio };
-  }, [investimento, precoPacote, unidadesPacote, precoVenda, outrosCustos]);
+  }, [modo, investimento, qtdFardos, precoPacote, unidadesPacote, precoVenda, outrosCustos]);
 
   const campo = (label, valor, setValor, placeholder) => (
     <div>
@@ -66,8 +70,20 @@ export default function CalculadoraComerciante() {
           <h2 className="text-base font-semibold text-slate-900 mb-4 flex items-center gap-2">
             <Calculator className="w-5 h-5 text-cyan-600" /> Sua compra
           </h2>
+          <div className="grid grid-cols-2 gap-2 mb-4">
+            <button type="button" onClick={() => setModo('valor')}
+              className={`rounded-lg px-3 py-2.5 text-sm font-medium border ${modo === 'valor' ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-slate-700 border-slate-300'}`}>
+              Pelo valor que tenho
+            </button>
+            <button type="button" onClick={() => setModo('quantidade')}
+              className={`rounded-lg px-3 py-2.5 text-sm font-medium border ${modo === 'quantidade' ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-slate-700 border-slate-300'}`}>
+              Pela quantidade de fardos
+            </button>
+          </div>
           <div className="space-y-4">
-            {campo('Valor disponível para investir (R$)', investimento, setInvestimento, 'Ex.: 700')}
+            {modo === 'valor'
+              ? campo('Valor disponível para investir (R$)', investimento, setInvestimento, 'Ex.: 700')
+              : campo('Quantidade de fardos', qtdFardos, setQtdFardos, 'Ex.: 50')}
             {campo('Preço do fardo/pacote (R$)', precoPacote, setPrecoPacote, 'Ex.: 8')}
             {campo('Unidades por pacote', unidadesPacote, setUnidadesPacote, 'Ex.: 12')}
             {campo('Preço de venda por unidade (R$)', precoVenda, setPrecoVenda, 'Ex.: 5')}
@@ -80,10 +96,12 @@ export default function CalculadoraComerciante() {
         </Card>
 
         <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <StatCard title="Pacotes que dá pra comprar" value={fmtNum(r.pacotes)} icon={Boxes} color="cyan" />
+          <StatCard title={modo === 'quantidade' ? 'Fardos comprados' : 'Pacotes que dá pra comprar'} value={fmtNum(r.pacotes)} icon={Boxes} color="cyan" />
           <StatCard title="Total de unidades" value={fmtNum(r.unidades)} icon={Package} color="blue" />
           <StatCard title="Custo total" value={formatCurrency(r.custoTotal)} icon={Wallet} color="amber" />
-          <StatCard title="Sobra do investimento" value={formatCurrency(r.sobra)} icon={DollarSign} color="purple" />
+          {modo === 'quantidade'
+            ? <StatCard title="Custo dos fardos" value={formatCurrency(r.custoTotal - parseBR(outrosCustos))} icon={DollarSign} color="purple" />
+            : <StatCard title="Sobra do investimento" value={formatCurrency(r.sobra)} icon={DollarSign} color="purple" />}
           <StatCard title="Custo por unidade" value={formatCurrency(r.custoUnidade)} icon={Package} color="blue" />
           <StatCard title="Receita vendendo tudo" value={formatCurrency(r.receita)} icon={TrendingUp} color="emerald" />
           <StatCard
