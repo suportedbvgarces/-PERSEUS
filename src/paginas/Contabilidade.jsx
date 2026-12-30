@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PageHeader, Card, StatCard, formatCurrency } from '@/componentes/ui-kit';
 import { base44 } from '@/API/base44Client';
-import { Landmark, Building2, Percent, FileText, Save, Trash2, CheckCircle2, AlertTriangle, Download, FileSpreadsheet, FileJson, Printer } from 'lucide-react';
+import { Landmark, Building2, Percent, FileText, Save, Trash2, CheckCircle2, AlertTriangle, Download, FileSpreadsheet, FileJson, Printer, Scale, ClipboardList, Globe, TrendingUp, ShieldCheck, Trophy } from 'lucide-react';
 
 // Converte texto em formato brasileiro ("1.234,56") para número.
 function parseBR(valor) {
@@ -34,6 +34,7 @@ function cnpjValido(v) {
 }
 
 const AVISO = 'Estimativa para organização — não substitui contador nem a declaração oficial; confira as tabelas vigentes da Receita Federal.';
+const AVISO_PLANEJAMENTO = 'Planejamento tributário é elisão fiscal legal: organizar-se dentro da lei para não pagar imposto a mais. Não é sonegação — nunca oculte receita nem use nota fria ou laranja. Estimativa para organização; não substitui contador, advogado tributarista nem a Receita Federal. Confira as tabelas e limites vigentes.';
 
 // Tabela progressiva anual de referência (editável na tela).
 const FAIXAS_IR_PADRAO = [
@@ -44,6 +45,15 @@ const FAIXAS_IR_PADRAO = [
   { limite: '', aliquota: '27,5', deducao: '10.852,78' },
 ];
 
+// ===== TABELAS DE REFERÊNCIA — atualizar valores e vigência SOMENTE aqui =====
+// Não há API oficial da Receita consumível sem chave para estas tabelas; por isso
+// os valores são de referência, editáveis na tela, com vigência e fonte oficial.
+const TABELAS_REFERENCIA = {
+  vigencia: '2026',
+  ultimaRevisao: '30/12/2026',
+  fonteNome: 'Receita Federal — gov.br',
+  fonteUrl: 'https://www.gov.br/receitafederal/pt-br',
+};
 const SIMPLES_REFERENCIA = [
   ['Até R$ 180 mil/ano', '4,00% a 6,00%'],
   ['R$ 180 mil a R$ 360 mil', '7,30% a 11,20%'],
@@ -85,6 +95,22 @@ export default function Contabilidade() {
   const [dedPrevidencia, setDedPrevidencia] = useState('');
   const [impostoRetido, setImpostoRetido] = useState('');
   const [faixasIr, setFaixasIr] = useState(FAIXAS_IR_PADRAO);
+
+  // Planejamento Tributário — Roteiro do Auditor (campos vazios, premissas editáveis).
+  const [folhaMensal, setFolhaMensal] = useState('');
+  const [proLaboreMensal, setProLaboreMensal] = useState('');
+  const [despesasDedutiveis, setDespesasDedutiveis] = useState('');
+  const [tetoMei, setTetoMei] = useState('81.000');
+  const [sujeitoFatorR, setSujeitoFatorR] = useState(false);
+  const [aliquotaAnexoIII, setAliquotaAnexoIII] = useState('6');
+  const [aliquotaAnexoV, setAliquotaAnexoV] = useState('15,5');
+  const [rendExterior, setRendExterior] = useState('');
+  const [doacoesPF, setDoacoesPF] = useState('');
+  const [limiteDoacaoPF, setLimiteDoacaoPF] = useState('6');
+  const [limiteDoacaoFundosAno, setLimiteDoacaoFundosAno] = useState('3');
+  const [doacoesPJ, setDoacoesPJ] = useState('');
+  const [limiteDoacaoPJ, setLimiteDoacaoPJ] = useState('2');
+  const [vigenciaTabelas, setVigenciaTabelas] = useState(TABELAS_REFERENCIA.vigencia);
 
   const [salvando, setSalvando] = useState(false);
   const [mensagem, setMensagem] = useState('');
@@ -150,10 +176,139 @@ export default function Contabilidade() {
     return { rendimentos, isentos: parseBR(rendIsentos), deducoes, base, aliquota: parseBR(faixa.aliquota), imposto, retido: parseBR(impostoRetido), saldo };
   }, [rendTributaveis, rendIsentos, dedInss, qtdDependentes, valorDependente, dedEducacao, dedSaude, dedPrevidencia, impostoRetido, faixasIr]);
 
+
+  const doacoes = useMemo(() => {
+    const limitePF = irpf.imposto * parseBR(limiteDoacaoPF) / 100;
+    const abatimentoPF = Math.min(parseBR(doacoesPF), limitePF);
+    const lucroAnual = trib.anual * parseBR(margemLucro) / 100;
+    const limitePJ = lucroAnual * parseBR(limiteDoacaoPJ) / 100;
+    return { limitePF, abatimentoPF, saldoAposDoacao: irpf.saldo - abatimentoPF,
+      limitePJ, abatimentoPJ: Math.min(parseBR(doacoesPJ), limitePJ) };
+  }, [irpf, limiteDoacaoPF, doacoesPF, trib.anual, margemLucro, limiteDoacaoPJ, doacoesPJ]);
+
+  const impostoProgressivo = (base) => {
+    const b = Math.max(base, 0);
+    const faixa = faixasIr.find((f) => parseBR(f.limite) === 0 || b <= parseBR(f.limite)) || faixasIr[faixasIr.length - 1];
+    return Math.max(b * parseBR(faixa.aliquota) / 100 - parseBR(faixa.deducao), 0);
+  };
+
+  const comparador = useMemo(() => {
+    const A = trib.anual; const M = trib.mensal;
+    const folhaAnual = (parseBR(folhaMensal) + parseBR(proLaboreMensal)) * 12;
+    const fatorR = A > 0 ? folhaAnual / A : 0;
+    const aliquotaSimplesAplicavel = sujeitoFatorR
+      ? (fatorR >= 0.28 ? parseBR(aliquotaAnexoIII) : parseBR(aliquotaAnexoV))
+      : parseBR(aliquotaSimples);
+    const adicional = (baseAnual) => Math.max(baseAnual - 240000, 0) * 0.10;
+    const presuncaoAnual = A * parseBR(presuncaoIrpj) / 100;
+    const lucroAnual = A * parseBR(margemLucro) / 100;
+    const linhas = [
+      { regime: 'Pessoa Física (carnê-leão)', elegivel: true,
+        imposto: Math.max(impostoProgressivo(A - parseBR(despesasDedutiveis) - irpf.deducoes) - doacoes.abatimentoPF, 0),
+        premissa: 'Tabela progressiva sobre faturamento menos despesas dedutíveis (livro-caixa) e deduções da PF, menos abatimento de doações incentivadas.' },
+      { regime: 'MEI', elegivel: A > 0 && A <= parseBR(tetoMei),
+        imposto: parseBR(dasMei) * 12,
+        premissa: A > parseBR(tetoMei) && A > 0 ? `Faturamento acima do teto do MEI (${formatCurrency(parseBR(tetoMei))}/ano): desenquadramento necessário.` : 'DAS fixo mensal editável x 12, dentro do teto.' },
+      { regime: 'Simples Nacional', elegivel: A > 0 && A <= 4800000,
+        imposto: A * aliquotaSimplesAplicavel / 100,
+        premissa: sujeitoFatorR
+          ? `Fator R ${(fatorR * 100).toFixed(1).replace('.', ',')}% (folha+pró-labore 12m / receita 12m): ${fatorR >= 0.28 ? 'Anexo III' : 'Anexo V'} a ${fmtPct(aliquotaSimplesAplicavel)}.`
+          : `Alíquota efetiva editável de ${fmtPct(aliquotaSimplesAplicavel)} sobre o faturamento.` },
+      { regime: 'Lucro Presumido', elegivel: A > 0 && A <= 78000000,
+        imposto: presuncaoAnual * 0.15 + adicional(presuncaoAnual)
+          + A * parseBR(presuncaoCsll) / 100 * 0.09
+          + A * (parseBR(pis) + parseBR(cofins) + parseBR(issIcms)) / 100,
+        premissa: 'IRPJ/CSLL sobre presunções editáveis (+ adicional de 10% do IRPJ acima de R$ 240 mil/ano de base) + PIS/COFINS/ISS-ICMS editáveis.' },
+      { regime: 'Lucro Real', elegivel: A > 0,
+        imposto: lucroAnual * 0.15 + adicional(lucroAnual) + lucroAnual * 0.09
+          + A * (parseBR(pisReal) + parseBR(cofinsReal) + parseBR(issIcms)) / 100,
+        premissa: 'IRPJ/CSLL sobre a margem de lucro editável (+ adicional) + PIS/COFINS não cumulativos editáveis (sem créditos) + ISS/ICMS.' },
+    ].map((l) => ({ ...l, carga: A > 0 ? (l.imposto / A) * 100 : 0 }));
+    const elegiveis = linhas.filter((l) => l.elegivel && A > 0);
+    const menor = elegiveis.length ? elegiveis.reduce((a, b) => (b.imposto < a.imposto ? b : a)) : null;
+    const atual = linhas.find((l) => l.regime.startsWith(regime)) || null;
+    return { linhas, menor, atual, fatorR, folhaAnual,
+      economiaTroca: menor && atual && atual.elegivel ? Math.max(atual.imposto - menor.imposto, 0) : 0 };
+  }, [trib, folhaMensal, proLaboreMensal, despesasDedutiveis, tetoMei, sujeitoFatorR, aliquotaAnexoIII, aliquotaAnexoV, aliquotaSimples, presuncaoIrpj, presuncaoCsll, pis, cofins, issIcms, margemLucro, pisReal, cofinsReal, dasMei, irpf.deducoes, faixasIr, regime, doacoes.abatimentoPF]);
+
+  const roteiro = useMemo(() => {
+    const A = trib.anual;
+    const itens = [];
+    const add = (titulo, fazer, porque, economia = null) => itens.push({ titulo, fazer, porque, economia });
+    if (comparador.menor) add('1. Enquadramento no regime mais leve',
+      `Compare os regimes acima todo ano (e a cada salto de faturamento). Pelos dados preenchidos, o menor imposto estimado é ${comparador.menor.regime}: ${formatCurrency(comparador.menor.imposto)}/ano (${fmtPct(comparador.menor.carga)} do faturamento). A troca de regime, quando vantajosa, vale para o ano-calendário seguinte (opção em janeiro, em regra).`,
+      'O mesmo faturamento pode pagar o dobro só por estar no regime errado; auditor confere enquadramento antes de qualquer outra coisa.',
+      comparador.economiaTroca > 0 ? comparador.economiaTroca : null);
+    add('2. Teto do MEI e desenquadramento',
+      A > 0 && A <= parseBR(tetoMei)
+        ? `Seu faturamento anual (${formatCurrency(A)}) está dentro do teto do MEI (${formatCurrency(parseBR(tetoMei))}). Monitore mês a mês: passar do teto em até 20% desenquadra no ano seguinte; acima de 20%, o desenquadramento retroage a janeiro e o imposto é recalculado como ME.`
+        : `Faturamento acima do teto do MEI (${formatCurrency(parseBR(tetoMei))}/ano) exige desenquadramento para ME no Simples (ou outro regime) — regularize antes que a Receita cruze os dados de cartão/PIX/notas.`,
+      'Desenquadramento retroativo gera imposto, multa e juros de uma vez; planejar a saída do MEI custa menos que ser desenquadrado.');
+    if (sujeitoFatorR) add('3. Fator R (Anexo III x V do Simples)',
+      `Fator R atual: ${(comparador.fatorR * 100).toFixed(1).replace('.', ',')}% (folha + pró-labore dos últimos 12 meses ÷ receita dos últimos 12 meses). A partir de 28%, atividades do Anexo V migram para o Anexo III, bem mais leve. Avalie pró-labore e contratações formais para cruzar os 28% quando a conta fechar.`,
+      'É a alavanca legal mais forte para prestadores de serviço no Simples.',
+      comparador.fatorR < 0.28 && A > 0 ? A * (parseBR(aliquotaAnexoV) - parseBR(aliquotaAnexoIII)) / 100 : null);
+    add('4. Pró-labore x distribuição de lucros',
+      'Sócio que trabalha na empresa retira pró-labore (tributado: INSS e IRPF pela tabela) e o restante como distribuição de lucros, isenta de IR para a pessoa física quando há lucro contábil apurado e escrituração em dia. Dimensione o pró-labore no mínimo defensável (pelo menos um salário mínimo) e documente a distribuição em ata/contrato.',
+      'Lucro distribuído com contabilidade regular não paga IR de novo; pró-labore alto demais paga INSS/IR sem necessidade.',
+      parseBR(proLaboreMensal) > 0 ? parseBR(proLaboreMensal) * 12 * 0.11 : null);
+    add('5. Deduções legais da Pessoa Física',
+      'Use todas as deduções permitidas no modelo completo: saúde (sem teto, com recibos), educação (com teto anual por pessoa), dependentes, INSS e previdência privada PGBL até 12% da renda tributável. Compare sempre com o desconto simplificado de 20% (com teto) e escolha o menor imposto.',
+      'Dedução esquecida é imposto pago a mais; o auditor cruza recibos e informes.',
+      irpf.rendimentos > 0 ? Math.max(irpf.rendimentos * 0.12 - parseBR(dedPrevidencia), 0) * 0.275 : null);
+    add('6. Livro-caixa do autônomo (PF)',
+      'Profissional liberal/autônomo pode deduzir despesas necessárias à atividade (aluguel, material, cursos, deslocamento) no livro-caixa do carnê-leão, com comprovantes guardados.',
+      'Reduz a base do carnê-leão mês a mês, dentro da lei.',
+      parseBR(despesasDedutiveis) > 0 ? impostoProgressivo(A - irpf.deducoes) - impostoProgressivo(A - parseBR(despesasDedutiveis) - irpf.deducoes) : null);
+    add('7. Pessoa Física x Pessoa Jurídica',
+      'Acima de certo faturamento, a PJ (MEI/Simples/Presumido) costuma pagar menos que a PF na tabela progressiva de até 27,5%. Use o comparador acima com seus números reais antes de abrir ou fechar CNPJ — e lembre dos custos de manutenção (contador, taxas).',
+      'A escolha PF x PJ é a decisão tributária mais cara de errar para quem presta serviço.',
+      comparador.menor ? Math.max((comparador.linhas[0]?.imposto || 0) - comparador.menor.imposto, 0) || null : null);
+    add('8. Retenções, antecipações e compensação',
+      irpf.saldo < 0
+        ? `Você tem saldo estimado a restituir de ${formatCurrency(Math.abs(irpf.saldo))}: confira se todo imposto retido na fonte foi informado com os informes de rendimentos — retenção não declarada é restituição perdida.`
+        : 'Confira retenções na fonte (IRRF), carnê-leão pago e antecipações: tudo que foi retido/antecipado abate do imposto anual; saldo a pagar pode ser parcelado em quotas dentro do prazo.',
+      'Auditor confere retenção por retenção; contribuinte que não confere paga duas vezes.');
+    add('9. Doações incentivadas que abatem o imposto',
+      `Pessoa Física (modelo completo): doações a Fundos da Criança e do Adolescente, Fundo do Idoso, cultura (Lei Rouanet), esporte e PRONON/PRONAS abatem direto do imposto devido, até o limite editável de ${fmtPct(parseBR(limiteDoacaoPF))} do imposto (fundos: até ${fmtPct(parseBR(limiteDoacaoFundosAno))} durante o ano, dentro do limite total — premissas editáveis, confira a regra vigente). Pelos seus números, o limite é ${formatCurrency(doacoes.limitePF)} e o abatimento calculado é ${formatCurrency(doacoes.abatimentoPF)}. Guarde os recibos das entidades e declare na ficha de doações. Pessoa Jurídica no Lucro Real: doações incentivadas têm limites próprios sobre o IRPJ/lucro (cultura, esporte, fundos, PRONON/PRONAS — premissa editável de ${fmtPct(parseBR(limiteDoacaoPJ))} do lucro; limite calculado ${formatCurrency(doacoes.limitePJ)}); no Simples e no Presumido, em regra não há esse abatimento.`,
+      'Doar dentro do limite transforma imposto devido em projeto social escolhido por você, sem custo extra até o teto — é o planejamento que o auditor aprova.',
+      doacoes.abatimentoPF > 0 ? doacoes.abatimentoPF : (doacoes.limitePF > 0 ? doacoes.limitePF : null));
+    add('10. Documentos e prazos',
+      'Guarde por pelo menos 5 anos: notas fiscais, recibos de saúde/educação, informes de rendimentos, extratos, contratos e comprovantes de despesas dedutíveis. Calendário mínimo: DAS mensal (MEI/Simples), carnê-leão mensal (PF), declaração anual do IRPF e do MEI (DASN-SIMEI), e opção de regime em janeiro.',
+      'Sem documento, a dedução cai na malha fina; prazo perdido gera multa mesmo sem imposto devido.');
+    add('11. Crescimento: ME, EPP e grande porte',
+      'Limites de referência: MEI até o teto editável acima; Simples Nacional até R$ 4,8 milhões/ano (ME até R$ 360 mil, EPP até R$ 4,8 mi); Lucro Presumido até R$ 78 milhões/ano; acima disso, ou em atividades específicas (financeiras etc.), Lucro Real obrigatório. A cada salto, refaça o comparador: margem baixa favorece Lucro Real; margem alta, Presumido/Simples.',
+      'Crescer sem trocar de regime na hora certa é o erro clássico de quem escala.');
+    add('12. Internacional: rendimentos no exterior e residência fiscal',
+      (parseBR(rendExterior) > 0 ? `Você informou ${formatCurrency(parseBR(rendExterior))}/ano do exterior. ` : '')
+      + 'Residente fiscal no Brasil tributa renda mundial: rendimentos do exterior entram no carnê-leão/declaração anual, com compensação do imposto pago lá fora quando há tratado para evitar dupla tributação (ou reciprocidade). Quem sai em definitivo deve comunicar a saída à Receita e entregar a declaração de saída; sem isso, continua residente e tributado aqui. Investimentos no exterior têm regras próprias de apuração anual — confira a lei vigente.',
+      'Dupla tributação se evita com tratado e compensação documentada, não com omissão: a Receita recebe dados de contas no exterior por acordos internacionais.');
+    return itens;
+  }, [trib, comparador, sujeitoFatorR, aliquotaAnexoIII, aliquotaAnexoV, proLaboreMensal, irpf, dedPrevidencia, despesasDedutiveis, tetoMei, rendExterior, faixasIr, doacoes, limiteDoacaoPF, limiteDoacaoFundosAno, limiteDoacaoPJ]);
+
   const dados = () => ({
     empresa: { razao_social: razaoSocial, cnpj, regime, atividade, faturamento_mensal: trib.mensal, faturamento_anual: trib.anual },
     tributacao_estimada: { imposto_mensal: trib.impostoMensal, imposto_anual: trib.impostoAnual, carga_percentual: Number(trib.carga.toFixed(2)), detalhes: trib.detalhes.map(([nome, valor]) => ({ nome, valor_mensal: valor })) },
     imposto_de_renda_pf: { rendimentos_tributaveis: irpf.rendimentos, rendimentos_isentos: irpf.isentos, deducoes: irpf.deducoes, base_calculo: irpf.base, aliquota_faixa: irpf.aliquota, imposto_estimado: irpf.imposto, imposto_retido_fonte: irpf.retido, saldo: irpf.saldo, resultado: irpf.saldo >= 0 ? 'a pagar' : 'a restituir' },
+    planejamento_tributario: {
+      comparador_regimes: comparador.linhas.map((l) => ({ regime: l.regime, elegivel: l.elegivel, imposto_anual_estimado: Math.round(l.imposto * 100) / 100, carga_percentual: Number(l.carga.toFixed(2)), premissa: l.premissa })),
+      regime_menor_imposto: comparador.menor?.regime || null,
+      economia_estimada_troca_regime: Math.round(comparador.economiaTroca * 100) / 100,
+      fator_r_percentual: Number((comparador.fatorR * 100).toFixed(2)),
+      roteiro_auditor: roteiro.map((i) => ({ titulo: i.titulo, o_que_fazer: i.fazer, por_que: i.porque, economia_estimada_anual: i.economia == null ? null : Math.round(i.economia * 100) / 100 })),
+      doacoes_incentivadas: {
+        pf_valor_doado: parseBR(doacoesPF), pf_limite_percentual_imposto: parseBR(limiteDoacaoPF),
+        pf_limite_fundos_durante_ano_percentual: parseBR(limiteDoacaoFundosAno),
+        pf_limite_valor: Math.round(doacoes.limitePF * 100) / 100,
+        pf_abatimento: Math.round(doacoes.abatimentoPF * 100) / 100,
+        pf_saldo_apos_doacao: Math.round(doacoes.saldoAposDoacao * 100) / 100,
+        pj_lucro_real_valor_doado: parseBR(doacoesPJ), pj_limite_percentual_lucro: parseBR(limiteDoacaoPJ),
+        pj_limite_valor: Math.round(doacoes.limitePJ * 100) / 100,
+        pj_abatimento_estimado: Math.round(doacoes.abatimentoPJ * 100) / 100,
+      },
+      tabelas_referencia: { vigencia: vigenciaTabelas, ultima_revisao: TABELAS_REFERENCIA.ultimaRevisao, fonte: TABELAS_REFERENCIA.fonteNome, fonte_url: TABELAS_REFERENCIA.fonteUrl, observacao: 'Tabelas de referência revisadas e editáveis; não há atualização automática em tempo real com a Receita Federal.' },
+      aviso: AVISO_PLANEJAMENTO,
+    },
     aviso: AVISO,
     gerado_em: new Date().toISOString(),
   });
@@ -168,7 +323,14 @@ export default function Contabilidade() {
     add('Empresa', d.empresa);
     add('Tributação estimada', d.tributacao_estimada);
     add('Imposto de Renda PF', d.imposto_de_renda_pf);
+    d.planejamento_tributario.comparador_regimes.forEach((l) => linhas.push(['Comparador de regimes', `${l.regime}${l.elegivel ? '' : ' (não elegível)'} — ${l.premissa}`, `${formatCurrency(l.imposto_anual_estimado)}/ano (${fmtPct(l.carga_percentual)})`]));
+    if (d.planejamento_tributario.regime_menor_imposto) linhas.push(['Comparador de regimes', 'Menor imposto estimado', d.planejamento_tributario.regime_menor_imposto]);
+    d.planejamento_tributario.roteiro_auditor.forEach((i) => linhas.push(['Roteiro do Auditor', `${i.titulo} — Fazer: ${i.o_que_fazer} Por quê: ${i.por_que}`, i.economia_estimada_anual == null ? '' : `Economia estimada: ${formatCurrency(i.economia_estimada_anual)}/ano`]));
     linhas.push(['Aviso', '', AVISO]);
+    linhas.push(['Doações incentivadas', `PF: limite ${fmtPct(d.planejamento_tributario.doacoes_incentivadas.pf_limite_percentual_imposto)} do imposto devido (fundos até ${fmtPct(d.planejamento_tributario.doacoes_incentivadas.pf_limite_fundos_durante_ano_percentual)} durante o ano)`, `Limite ${formatCurrency(d.planejamento_tributario.doacoes_incentivadas.pf_limite_valor)} · Abatimento ${formatCurrency(d.planejamento_tributario.doacoes_incentivadas.pf_abatimento)}`]);
+    linhas.push(['Doações incentivadas', 'PJ Lucro Real: limite sobre o lucro (premissa editável)', `Limite ${formatCurrency(d.planejamento_tributario.doacoes_incentivadas.pj_limite_valor)} · Abatimento estimado ${formatCurrency(d.planejamento_tributario.doacoes_incentivadas.pj_abatimento_estimado)}`]);
+    linhas.push(['Tabelas de referência', `Vigência ${d.planejamento_tributario.tabelas_referencia.vigencia} · Última revisão ${d.planejamento_tributario.tabelas_referencia.ultima_revisao} · Fonte: ${d.planejamento_tributario.tabelas_referencia.fonte} (${d.planejamento_tributario.tabelas_referencia.fonte_url})`, d.planejamento_tributario.tabelas_referencia.observacao]);
+    linhas.push(['Aviso planejamento', '', AVISO_PLANEJAMENTO]);
     return linhas;
   };
 
@@ -386,6 +548,109 @@ export default function Contabilidade() {
           <p className="text-xs text-slate-400 mt-3">Nada é salvo automaticamente: só grava quando você apertar o botão acima.</p>
         </Card>
       </div>
+
+      <Card className="p-6 mb-6">
+        {titulo(Scale, 'Planejamento Tributário — Roteiro do Auditor')}
+        <div className="mb-5 flex items-start gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3">
+          <ShieldCheck className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+          <p className="text-sm text-emerald-900">{AVISO_PLANEJAMENTO}</p>
+        </div>
+        <div className="mb-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+          <p><b>Tabelas de referência:</b> vigência <b>{vigenciaTabelas}</b> · última revisão das tabelas em <b>{TABELAS_REFERENCIA.ultimaRevisao}</b> · fonte oficial:{' '}
+            <a href={TABELAS_REFERENCIA.fonteUrl} target="_blank" rel="noreferrer" className="text-cyan-700 underline">{TABELAS_REFERENCIA.fonteNome}</a>.
+          </p>
+          <p className="mt-1 text-slate-500">As tabelas são revisadas e todos os valores são editáveis nesta tela. Não há atualização automática em tempo real com a Receita Federal — quando a norma mudar, confira a fonte oficial e ajuste os valores aqui para continuar pagando só o imposto necessário.</p>
+          <div className="mt-3 max-w-xs">{campo('Vigência das tabelas (editável)', vigenciaTabelas, setVigenciaTabelas, 'Ex.: 2026', 'text')}</div>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+          {campo('Folha de pagamento mensal (R$)', folhaMensal, setFolhaMensal, 'Ex.: 5.000')}
+          {campo('Pró-labore mensal (R$)', proLaboreMensal, setProLaboreMensal, 'Ex.: 2.000')}
+          {campo('Despesas dedutíveis PF (R$/ano)', despesasDedutiveis, setDespesasDedutiveis, 'Ex.: 12.000')}
+          {campo('Rendimentos do exterior (R$/ano)', rendExterior, setRendExterior, 'Ex.: 0')}
+          {campo('Teto do MEI (R$/ano, editável)', tetoMei, setTetoMei, '81.000')}
+          {campo('Alíquota Anexo III Simples (%, editável)', aliquotaAnexoIII, setAliquotaAnexoIII, '6')}
+          {campo('Alíquota Anexo V Simples (%, editável)', aliquotaAnexoV, setAliquotaAnexoV, '15,5')}
+          <div className="flex items-end pb-1">
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={sujeitoFatorR} onChange={(e) => setSujeitoFatorR(e.target.checked)} className="w-4 h-4 accent-cyan-600" />
+              Atividade sujeita ao Fator R
+            </label>
+          </div>
+        </div>
+
+        <h3 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2"><TrendingUp className="w-4 h-4 text-cyan-600" /> Comparador de regimes (imposto anual estimado)</h3>
+        {trib.anual <= 0 ? (
+          <p className="text-sm text-slate-500 mb-5">Preencha o faturamento mensal ou anual acima para o comparador calcular todos os regimes lado a lado.</p>
+        ) : (
+          <div className="overflow-x-auto mb-5">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-slate-500"><th className="py-2 pr-2">Regime</th><th className="py-2 pr-2">Imposto / ano</th><th className="py-2 pr-2">Carga</th><th className="py-2">Premissas</th></tr></thead>
+              <tbody>
+                {comparador.linhas.map((l) => {
+                  const ehMenor = comparador.menor && l.regime === comparador.menor.regime;
+                  return (
+                    <tr key={l.regime} className={`border-t border-slate-100 ${ehMenor ? 'bg-emerald-50 font-medium' : ''} ${!l.elegivel ? 'opacity-50' : ''}`}>
+                      <td className="py-2.5 pr-2 text-slate-900">
+                        {l.regime}
+                        {ehMenor && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 text-white text-xs px-2 py-0.5"><Trophy className="w-3 h-3" /> menor imposto</span>}
+                        {!l.elegivel && <span className="ml-2 text-xs text-red-600">não elegível</span>}
+                      </td>
+                      <td className="py-2.5 pr-2 text-slate-900">{formatCurrency(l.imposto)}</td>
+                      <td className="py-2.5 pr-2 text-slate-700">{fmtPct(l.carga)}</td>
+                      <td className="py-2.5 text-slate-500 text-xs">{l.premissa}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {comparador.economiaTroca > 0 && (
+              <p className="mt-3 text-sm text-emerald-800">Trocando do regime atual para <b>{comparador.menor.regime}</b>, a economia estimada é de <b>{formatCurrency(comparador.economiaTroca)}/ano</b> pelos dados preenchidos.</p>
+            )}
+          </div>
+        )}
+
+        <h3 className="text-sm font-semibold text-slate-900 mb-3">Doações incentivadas — abater imposto doando</h3>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+          {campo('Doações incentivadas PF (R$/ano)', doacoesPF, setDoacoesPF, 'Ex.: 1.000')}
+          {campo('Limite PF (% do imposto, editável)', limiteDoacaoPF, setLimiteDoacaoPF, '6')}
+          {campo('Limite fundos no ano (%, editável)', limiteDoacaoFundosAno, setLimiteDoacaoFundosAno, '3')}
+          {campo('Doações PJ Lucro Real (R$/ano)', doacoesPJ, setDoacoesPJ, 'Ex.: 2.000')}
+          {campo('Limite PJ (% do lucro, editável)', limiteDoacaoPJ, setLimiteDoacaoPJ, '2')}
+        </div>
+        <div className="space-y-1.5 text-sm mb-5">
+          <div className="flex justify-between"><span className="text-slate-600">Limite de doação PF ({fmtPct(parseBR(limiteDoacaoPF))} do imposto devido)</span><b>{formatCurrency(doacoes.limitePF)}</b></div>
+          <div className="flex justify-between"><span className="text-slate-600">Abatimento calculado (PF)</span><b className="text-emerald-700">{formatCurrency(doacoes.abatimentoPF)}</b></div>
+          <div className="flex justify-between"><span className="text-slate-600">{doacoes.saldoAposDoacao >= 0 ? 'Saldo PF a pagar após doação' : 'Saldo PF a restituir após doação'}</span><b>{formatCurrency(Math.abs(doacoes.saldoAposDoacao))}</b></div>
+          <div className="flex justify-between"><span className="text-slate-600">Limite estimado PJ Lucro Real</span><b>{formatCurrency(doacoes.limitePJ)}</b></div>
+          <p className="text-xs text-slate-400 pt-1">Fundos da Criança e do Adolescente, Fundo do Idoso, cultura (Lei Rouanet), esporte e PRONON/PRONAS. Limites como premissas editáveis — confira a regra vigente na fonte oficial e guarde os recibos.</p>
+        </div>
+
+        <h3 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2"><ClipboardList className="w-4 h-4 text-cyan-600" /> Roteiro de auditoria passo a passo</h3>
+        <div className="space-y-3 mb-5">
+          {roteiro.map((item) => (
+            <div key={item.titulo} className="rounded-xl border border-slate-200 px-4 py-3">
+              <p className="font-medium text-slate-900 text-sm flex items-center gap-2">
+                {item.titulo.startsWith('12.') ? <Globe className="w-4 h-4 text-cyan-600" /> : null}{item.titulo}
+              </p>
+              <p className="text-sm text-slate-700 mt-1"><b>O que fazer:</b> {item.fazer}</p>
+              <p className="text-sm text-slate-500 mt-1"><b>Por quê:</b> {item.porque}</p>
+              {item.economia != null && item.economia > 0 && (
+                <p className="text-sm text-emerald-700 mt-1"><b>Economia estimada:</b> {formatCurrency(item.economia)}/ano</p>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <h3 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2"><Download className="w-4 h-4 text-cyan-600" /> Exportar roteiro completo (com comparador e doações)</h3>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <button type="button" onClick={exportarPDF} className="rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-medium px-4 py-3 flex items-center justify-center gap-2"><Printer className="w-5 h-5" /> PDF</button>
+          <button type="button" onClick={exportarExcel} className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-4 py-3 flex items-center justify-center gap-2"><FileSpreadsheet className="w-5 h-5" /> Excel</button>
+          <button type="button" onClick={exportarCSV} className="rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 font-medium px-4 py-3 flex items-center justify-center gap-2"><FileText className="w-5 h-5" /> CSV</button>
+          <button type="button" onClick={exportarJSON} className="rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 font-medium px-4 py-3 flex items-center justify-center gap-2"><FileJson className="w-5 h-5" /> JSON</button>
+        </div>
+        <p className="text-xs text-slate-400 mt-3">Nada é salvo automaticamente: o planejamento só grava no banco junto ao registro quando você apertar “Salvar no banco de dados” acima.</p>
+      </Card>
 
       {salvos.length > 0 && (
         <Card className="p-6">
