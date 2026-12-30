@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PageHeader, Card, StatCard, formatCurrency } from '@/componentes/ui-kit';
 import { base44 } from '@/API/base44Client';
-import { Landmark, Building2, Percent, FileText, Save, Trash2, CheckCircle2, AlertTriangle, Download, FileSpreadsheet, FileJson, Printer, Scale, ClipboardList, Globe, TrendingUp, ShieldCheck, Trophy } from 'lucide-react';
+import { Landmark, Building2, Percent, FileText, Save, Trash2, CheckCircle2, AlertTriangle, Download, FileSpreadsheet, FileJson, Printer, Scale, ClipboardList, Globe, TrendingUp, ShieldCheck, Trophy, MessageCircle } from 'lucide-react';
 
 // Converte texto em formato brasileiro ("1.234,56") para número.
 function parseBR(valor) {
@@ -366,6 +366,29 @@ export default function Contabilidade() {
     w.print();
   };
 
+
+  // Enviar no WhatsApp: gera o arquivo e abre a folha de compartilhamento do celular
+  // (Web Share API), onde ele escolhe o WhatsApp. Sem suporte, baixa o arquivo e avisa.
+  const conteudoExcel = () =>
+    '\ufeff<html><head><meta charset="utf-8"></head><body><table border="1">' +
+    linhasExportacao().map((l) => '<tr>' + l.map((c) => `<td>${String(c).replace(/</g, '&lt;')}</td>`).join('') + '</tr>').join('') +
+    '</table></body></html>';
+  const enviarWhatsApp = async () => {
+    const nome = 'contabilidade-perseus.xls';
+    const conteudo = conteudoExcel();
+    const arquivo = new File([conteudo], nome, { type: 'application/vnd.ms-excel' });
+    if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+      try {
+        await navigator.share({ files: [arquivo], title: 'Contabilidade — Perseus', text: 'Contabilidade e planejamento tributário do Perseus' });
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return; // ele cancelou o compartilhamento
+      }
+    }
+    baixar(nome, conteudo, 'application/vnd.ms-excel;charset=utf-8');
+    setMensagem('Seu aparelho não abriu o compartilhamento — baixei o arquivo. No WhatsApp, anexe em Documentos (pasta Downloads).');
+  };
+
   const calcular = () => {
     setMensagem(''); setErro('');
     if (cnpjOk === false) { setErro('O CNPJ digitado não passou na validação dos dígitos verificadores. Confira e corrija.'); return; }
@@ -544,6 +567,7 @@ export default function Contabilidade() {
           <p className="text-xs text-slate-400 mt-3">Tabela anual de referência. Confira os valores vigentes da Receita Federal e ajuste aqui se mudarem.</p>
 
           <h3 className="text-sm font-semibold text-slate-900 mt-6 mb-3 flex items-center gap-2"><Download className="w-4 h-4 text-cyan-600" /> Exportar</h3>
+          <button type="button" onClick={enviarWhatsApp} className="w-full mb-2 rounded-lg bg-[#25D366] hover:bg-[#1eb856] text-white font-medium px-4 py-3 flex items-center justify-center gap-2"><MessageCircle className="w-5 h-5" /> Enviar no WhatsApp</button>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={exportarPDF} className="rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-medium px-4 py-3 flex items-center justify-center gap-2"><Printer className="w-5 h-5" /> Exportar PDF</button>
             <button type="button" onClick={exportarExcel} className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-4 py-3 flex items-center justify-center gap-2"><FileSpreadsheet className="w-5 h-5" /> Excel</button>
@@ -665,6 +689,7 @@ export default function Contabilidade() {
         </div>
 
         <h3 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2"><Download className="w-4 h-4 text-cyan-600" /> Exportar roteiro completo (com comparador e doações)</h3>
+        <button type="button" onClick={enviarWhatsApp} className="w-full mb-2 rounded-lg bg-[#25D366] hover:bg-[#1eb856] text-white font-medium px-4 py-3 flex items-center justify-center gap-2"><MessageCircle className="w-5 h-5" /> Enviar no WhatsApp</button>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
           <button type="button" onClick={exportarPDF} className="rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-medium px-4 py-3 flex items-center justify-center gap-2"><Printer className="w-5 h-5" /> PDF</button>
           <button type="button" onClick={exportarExcel} className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-4 py-3 flex items-center justify-center gap-2"><FileSpreadsheet className="w-5 h-5" /> Excel</button>

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PageHeader, Card, StatCard, formatCurrency } from '@/componentes/ui-kit';
 import { base44 } from '@/API/base44Client';
-import { Calculator, Package, Boxes, DollarSign, TrendingUp, Percent, Target, Wallet, Save, Trash2, CheckCircle2, Download, Printer, FileSpreadsheet, FileText, FileJson } from 'lucide-react';
+import { Calculator, Package, Boxes, DollarSign, TrendingUp, Percent, Target, Wallet, Save, Trash2, CheckCircle2, Download, Printer, FileSpreadsheet, FileText, FileJson, MessageCircle } from 'lucide-react';
 
 // Converte texto em formato brasileiro ("1.234,56") para número.
 function parseBR(valor) {
@@ -253,12 +253,38 @@ export default function CalculadoraComerciante() {
     w.print();
   };
 
+
+  // Enviar no WhatsApp: gera o arquivo e abre a folha de compartilhamento do celular
+  // (Web Share API), onde ele escolhe o WhatsApp. Sem suporte, baixa o arquivo e avisa.
+  const conteudoExcel = (fonte) =>
+    '\ufeff<html><head><meta charset="utf-8"></head><body><table border="1">' +
+    linhasExportacao(dadosExportacao(fonte)).map((l) => '<tr>' + l.map((c) => `<td>${String(c).replace(/</g, '&lt;')}</td>`).join('') + '</tr>').join('') +
+    '</table></body></html>';
+  const enviarWhatsApp = async (fonte) => {
+    const nome = 'calculo-comerciante-perseus.xls';
+    const conteudo = conteudoExcel(fonte);
+    const arquivo = new File([conteudo], nome, { type: 'application/vnd.ms-excel' });
+    if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+      try {
+        await navigator.share({ files: [arquivo], title: 'Calculadora do Comerciante — Perseus', text: 'Cálculo do Perseus' });
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return; // ele cancelou o compartilhamento
+      }
+    }
+    baixar(nome, conteudo, 'application/vnd.ms-excel;charset=utf-8');
+    setMensagem('Seu aparelho não abriu o compartilhamento — baixei o arquivo. No WhatsApp, anexe em Documentos (pasta Downloads).');
+  };
+
   const botoesExportar = (fonte, compacto = false) => (
+    <div>
+      <button type="button" onClick={() => enviarWhatsApp(fonte)} className="w-full mb-2 rounded-lg bg-[#25D366] hover:bg-[#1eb856] text-white font-medium px-3 py-2.5 text-sm flex items-center justify-center gap-1.5"><MessageCircle className="w-4 h-4" /> Enviar no WhatsApp</button>
     <div className={`grid ${compacto ? 'grid-cols-4' : 'grid-cols-2 sm:grid-cols-4'} gap-2`}>
       <button type="button" onClick={() => exportarPDF(fonte)} className="rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-medium px-3 py-2.5 text-sm flex items-center justify-center gap-1.5"><Printer className="w-4 h-4" /> PDF</button>
       <button type="button" onClick={() => exportarExcel(fonte)} className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-3 py-2.5 text-sm flex items-center justify-center gap-1.5"><FileSpreadsheet className="w-4 h-4" /> Excel</button>
       <button type="button" onClick={() => exportarCSV(fonte)} className="rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 font-medium px-3 py-2.5 text-sm flex items-center justify-center gap-1.5"><FileText className="w-4 h-4" /> CSV</button>
       <button type="button" onClick={() => exportarJSON(fonte)} className="rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 font-medium px-3 py-2.5 text-sm flex items-center justify-center gap-1.5"><FileJson className="w-4 h-4" /> JSON</button>
+    </div>
     </div>
   );
 
