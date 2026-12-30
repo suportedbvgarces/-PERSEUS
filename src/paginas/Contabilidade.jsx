@@ -112,6 +112,8 @@ export default function Contabilidade() {
   const [limiteDoacaoPJ, setLimiteDoacaoPJ] = useState('2');
   const [vigenciaTabelas, setVigenciaTabelas] = useState(TABELAS_REFERENCIA.vigencia);
 
+  const [calculado, setCalculado] = useState(false);
+  const [desatualizado, setDesatualizado] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [mensagem, setMensagem] = useState('');
   const [erro, setErro] = useState('');
@@ -364,8 +366,17 @@ export default function Contabilidade() {
     w.print();
   };
 
+  const calcular = () => {
+    setMensagem(''); setErro('');
+    if (cnpjOk === false) { setErro('O CNPJ digitado não passou na validação dos dígitos verificadores. Confira e corrija.'); return; }
+    setCalculado(true);
+    setDesatualizado(false);
+    setMensagem('Cálculo feito — confira os resultados. Se gostar, aperte Salvar.');
+  };
+
   const salvar = async () => {
     setMensagem(''); setErro('');
+    if (!calculado || desatualizado) { setErro('Aperte Calcular primeiro e confira o resultado — só dá pra salvar o cálculo atual.'); return; }
     if (cnpjOk === false) { setErro('O CNPJ digitado não passou na validação dos dígitos verificadores. Confira e corrija.'); return; }
     setSalvando(true);
     try {
@@ -397,9 +408,9 @@ export default function Contabilidade() {
   );
 
   return (
-    <div className="p-6 lg:p-8 max-w-7xl mx-auto">
+    <div className="p-6 lg:p-8 max-w-7xl mx-auto" onChangeCapture={() => { if (calculado) { setDesatualizado(true); setMensagem(''); } }}>
       <PageHeader title="Contabilidade"
-        subtitle="Tributação, CNPJ e Imposto de Renda organizados num lugar só. Campos vazios para você preencher — nada salva sozinho." />
+        subtitle="Tributação, CNPJ e Imposto de Renda organizados num lugar só. Preencha, aperte Calcular, confira o resultado e só então salve — nada salva sozinho." />
 
       <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3">
         <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
@@ -539,13 +550,24 @@ export default function Contabilidade() {
             <button type="button" onClick={exportarCSV} className="rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 font-medium px-4 py-3 flex items-center justify-center gap-2"><FileText className="w-5 h-5" /> CSV</button>
             <button type="button" onClick={exportarJSON} className="rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 font-medium px-4 py-3 flex items-center justify-center gap-2"><FileJson className="w-5 h-5" /> JSON</button>
           </div>
-          <button type="button" onClick={salvar} disabled={salvando}
-            className="mt-3 w-full rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-medium px-4 py-3 flex items-center justify-center gap-2">
-            <Save className="w-5 h-5" /> {salvando ? 'Salvando…' : 'Salvar no banco de dados'}
+          <button type="button" onClick={calcular}
+            className="mt-3 w-full rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-medium px-4 py-3 flex items-center justify-center gap-2">
+            Calcular
           </button>
+          {calculado && desatualizado && (
+            <p className="mt-3 text-sm text-amber-700 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2">
+              Você alterou os valores — o resultado ficou desatualizado. Aperte <b>Calcular</b> de novo para atualizar e poder salvar.
+            </p>
+          )}
+          {calculado && !desatualizado && (
+            <button type="button" onClick={salvar} disabled={salvando}
+              className="mt-3 w-full rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-medium px-4 py-3 flex items-center justify-center gap-2">
+              <Save className="w-5 h-5" /> {salvando ? 'Salvando…' : 'Salvar'}
+            </button>
+          )}
           {mensagem && <p className="mt-3 text-sm text-emerald-700 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" /> {mensagem}</p>}
           {erro && <p className="mt-3 text-sm text-red-600">{erro}</p>}
-          <p className="text-xs text-slate-400 mt-3">Nada é salvo automaticamente: só grava quando você apertar o botão acima.</p>
+          <p className="text-xs text-slate-400 mt-3">Nada é salvo automaticamente: primeiro Calcular, confira o resultado e só depois Salvar.</p>
         </Card>
       </div>
 
@@ -649,7 +671,7 @@ export default function Contabilidade() {
           <button type="button" onClick={exportarCSV} className="rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 font-medium px-4 py-3 flex items-center justify-center gap-2"><FileText className="w-5 h-5" /> CSV</button>
           <button type="button" onClick={exportarJSON} className="rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 font-medium px-4 py-3 flex items-center justify-center gap-2"><FileJson className="w-5 h-5" /> JSON</button>
         </div>
-        <p className="text-xs text-slate-400 mt-3">Nada é salvo automaticamente: o planejamento só grava no banco junto ao registro quando você apertar “Salvar no banco de dados” acima.</p>
+        <p className="text-xs text-slate-400 mt-3">Nada é salvo automaticamente: o planejamento só grava no banco junto ao registro quando você apertar Calcular, conferir o resultado e depois Salvar.</p>
       </Card>
 
       {salvos.length > 0 && (

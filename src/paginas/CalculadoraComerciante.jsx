@@ -16,7 +16,8 @@ const fmtData = (d) => (d ? new Date(d).toLocaleString('pt-BR', { dateStyle: 'sh
 
 export default function CalculadoraComerciante() {
   // Campos começam VAZIOS: quem preenche é o usuário.
-  // Nada é salvo automaticamente — só grava no banco quando ele aperta "Salvar cálculo".
+  // Fluxo: preencher → apertar "Calcular" → ver o resultado → só então decidir salvar.
+  // Nada é salvo automaticamente; alterar qualquer campo marca o resultado como desatualizado.
   const [modo, setModo] = useState('valor'); // 'valor', 'quantidade' ou 'unidades'
   const [investimento, setInvestimento] = useState('');
   const [qtdFardos, setQtdFardos] = useState('');
@@ -26,6 +27,8 @@ export default function CalculadoraComerciante() {
   const [precoVenda, setPrecoVenda] = useState('');
   const [outrosCustos, setOutrosCustos] = useState('');
 
+  const [resultado, setResultado] = useState(null); // foto do cálculo aprovado no botão Calcular
+  const [desatualizado, setDesatualizado] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [mensagem, setMensagem] = useState('');
   const [erro, setErro] = useState('');
@@ -72,29 +75,43 @@ export default function CalculadoraComerciante() {
 
   const temConta = r.pacotes > 0 && parseBR(precoPacote) > 0 && parseBR(unidadesPacote) > 0 && parseBR(precoVenda) > 0;
 
-  const salvar = async () => {
+  const calcular = () => {
     setMensagem(''); setErro('');
     if (!temConta) {
       setErro('Preencha os valores primeiro: valor, fardos ou unidades a vender, preço do fardo, unidades por pacote e preço de venda.');
       return;
     }
+    setResultado({
+      modo, investimento, qtdFardos, qtdUnidades, precoPacote, unidadesPacote, precoVenda, outrosCustos, r,
+    });
+    setDesatualizado(false);
+  };
+
+  const salvar = async () => {
+    setMensagem(''); setErro('');
+    if (!resultado || desatualizado) {
+      setErro('Aperte Calcular primeiro e confira o resultado — só dá pra salvar o cálculo atual.');
+      return;
+    }
+    const snap = resultado;
+    const sr = snap.r;
     setSalvando(true);
     try {
       await base44.entities.CalculoComerciante.create({
-        modo,
-        investimento: modo === 'valor' ? parseBR(investimento) : null,
-        quantidade_fardos: modo === 'quantidade' ? Math.floor(parseBR(qtdFardos)) : r.pacotes,
-        preco_fardo: parseBR(precoPacote),
-        unidades_por_pacote: Math.floor(parseBR(unidadesPacote)),
-        preco_venda: parseBR(precoVenda),
-        outros_custos: parseBR(outrosCustos),
-        pacotes: r.pacotes,
-        unidades: r.unidades,
-        custo_total: r.custoTotal,
-        receita: r.receita,
-        lucro: r.lucro,
-        margem: Number(r.margem.toFixed(2)),
-        ponto_equilibrio: r.equilibrio,
+        modo: snap.modo,
+        investimento: snap.modo === 'valor' ? parseBR(snap.investimento) : null,
+        quantidade_fardos: snap.modo === 'quantidade' ? Math.floor(parseBR(snap.qtdFardos)) : sr.pacotes,
+        preco_fardo: parseBR(snap.precoPacote),
+        unidades_por_pacote: Math.floor(parseBR(snap.unidadesPacote)),
+        preco_venda: parseBR(snap.precoVenda),
+        outros_custos: parseBR(snap.outrosCustos),
+        pacotes: sr.pacotes,
+        unidades: sr.unidades,
+        custo_total: sr.custoTotal,
+        receita: sr.receita,
+        lucro: sr.lucro,
+        margem: Number(sr.margem.toFixed(2)),
+        ponto_equilibrio: sr.equilibrio,
       });
       setMensagem('Cálculo salvo no banco de dados. ✓');
       await carregarSalvos();
@@ -114,12 +131,18 @@ export default function CalculadoraComerciante() {
     }
   };
 
+  const alterar = (setValor) => (v) => {
+    setValor(v);
+    if (resultado) setDesatualizado(true);
+    setMensagem('');
+  };
+
   const campo = (label, valor, setValor, placeholder) => (
     <div>
       <label className="block text-sm font-medium text-slate-700 mb-1">{label}</label>
       <input
         value={valor}
-        onChange={(e) => setValor(e.target.value)}
+        onChange={(e) => alterar(setValor)(e.target.value)}
         inputMode="decimal"
         placeholder={placeholder}
         className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500"
@@ -131,7 +154,7 @@ export default function CalculadoraComerciante() {
     <div className="p-6 lg:p-8 max-w-7xl mx-auto">
       <PageHeader
         title="Calculadora do Comerciante"
-        subtitle="Preencha os valores e veja a conta ao vivo. Nada é salvo sozinho — só grava no banco quando você apertar Salvar cálculo."
+        subtitle="Preencha os valores, aperte Calcular e veja o resultado. Se gostar, aí sim você salva — nada é salvo sozinho."
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
@@ -140,15 +163,15 @@ export default function CalculadoraComerciante() {
             <Calculator className="w-5 h-5 text-cyan-600" /> Sua compra
           </h2>
           <div className="grid grid-cols-3 gap-2 mb-4">
-            <button type="button" onClick={() => setModo('valor')}
+            <button type="button" onClick={() => alterar(setModo)('valor')}
               className={`rounded-lg px-3 py-2.5 text-sm font-medium border ${modo === 'valor' ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-slate-700 border-slate-300'}`}>
               Pelo valor que tenho
             </button>
-            <button type="button" onClick={() => setModo('quantidade')}
+            <button type="button" onClick={() => alterar(setModo)('quantidade')}
               className={`rounded-lg px-3 py-2.5 text-sm font-medium border ${modo === 'quantidade' ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-slate-700 border-slate-300'}`}>
               Pela quantidade de fardos
             </button>
-            <button type="button" onClick={() => setModo('unidades')}
+            <button type="button" onClick={() => alterar(setModo)('unidades')}
               className={`rounded-lg px-3 py-2.5 text-sm font-medium border ${modo === 'unidades' ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-slate-700 border-slate-300'}`}>
               Pelas unidades a vender
             </button>
@@ -164,10 +187,21 @@ export default function CalculadoraComerciante() {
             {campo('Preço de venda por unidade (R$)', precoVenda, setPrecoVenda, 'Ex.: 5')}
             {campo('Outros custos (R$, opcional)', outrosCustos, setOutrosCustos, 'Ex.: 30')}
           </div>
-          <button type="button" onClick={salvar} disabled={salvando}
-            className="mt-5 w-full rounded-lg bg-cyan-600 hover:bg-cyan-700 disabled:opacity-60 text-white font-medium px-4 py-3 flex items-center justify-center gap-2">
-            <Save className="w-5 h-5" /> {salvando ? 'Salvando…' : 'Salvar cálculo'}
+          <button type="button" onClick={calcular}
+            className="mt-5 w-full rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-medium px-4 py-3 flex items-center justify-center gap-2">
+            <Calculator className="w-5 h-5" /> Calcular
           </button>
+          {resultado && !desatualizado && (
+            <button type="button" onClick={salvar} disabled={salvando}
+              className="mt-3 w-full rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-medium px-4 py-3 flex items-center justify-center gap-2">
+              <Save className="w-5 h-5" /> {salvando ? 'Salvando…' : 'Salvar'}
+            </button>
+          )}
+          {resultado && desatualizado && (
+            <p className="mt-3 text-sm text-amber-700 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2">
+              Você alterou os valores — o resultado ficou desatualizado. Aperte <b>Calcular</b> de novo para atualizar e poder salvar.
+            </p>
+          )}
           {mensagem && (
             <p className="mt-3 text-sm text-emerald-700 flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4" /> {mensagem}
@@ -175,29 +209,35 @@ export default function CalculadoraComerciante() {
           )}
           {erro && <p className="mt-3 text-sm text-red-600">{erro}</p>}
           <p className="text-xs text-slate-400 mt-4">
-            Os campos começam vazios para você preencher. O cálculo só vai para o banco de dados quando você apertar o botão acima.
+            Os campos começam vazios para você preencher. Primeiro aperte Calcular, confira o resultado e só depois, se gostar, aperte Salvar.
           </p>
         </Card>
 
-        <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <StatCard title={modo === 'quantidade' ? 'Fardos comprados' : modo === 'unidades' ? 'Fardos que precisa comprar' : 'Pacotes que dá pra comprar'} value={fmtNum(r.pacotes)} icon={Boxes} color="cyan" />
-          <StatCard title="Total de unidades" value={fmtNum(r.unidades)} icon={Package} color="blue" />
-          <StatCard title={modo === 'unidades' ? 'Custo total a investir' : 'Custo total'} value={formatCurrency(r.custoTotal)} icon={Wallet} color="amber" />
-          {modo === 'quantidade'
-            ? <StatCard title="Custo dos fardos" value={formatCurrency(r.custoMercadoria)} icon={DollarSign} color="purple" />
-            : modo === 'unidades'
-              ? <StatCard title="Sobra de unidades" value={fmtNum(r.sobraUnidades)} icon={Package} color="purple" />
-              : <StatCard title="Sobra do investimento" value={formatCurrency(r.sobra)} icon={DollarSign} color="purple" />}
-          <StatCard title="Custo por unidade" value={formatCurrency(r.custoUnidade)} icon={Package} color="blue" />
-          <StatCard title={modo === 'unidades' ? 'Receita das unidades a vender' : 'Receita vendendo tudo'} value={formatCurrency(r.receita)} icon={TrendingUp} color="emerald" />
+        {!resultado ? (
+          <Card className="p-6 lg:col-span-2 flex items-center justify-center text-center">
+            <p className="text-sm text-slate-500">Preencha os valores ao lado e aperte <b className="text-slate-800">Calcular</b> para ver o resultado aqui.</p>
+          </Card>
+        ) : (
+        <div className={`lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 ${desatualizado ? 'opacity-50' : ''}`}>
+          <StatCard title={resultado.modo === 'quantidade' ? 'Fardos comprados' : resultado.modo === 'unidades' ? 'Fardos que precisa comprar' : 'Pacotes que dá pra comprar'} value={fmtNum(resultado.r.pacotes)} icon={Boxes} color="cyan" />
+          <StatCard title="Total de unidades" value={fmtNum(resultado.r.unidades)} icon={Package} color="blue" />
+          <StatCard title={resultado.modo === 'unidades' ? 'Custo total a investir' : 'Custo total'} value={formatCurrency(resultado.r.custoTotal)} icon={Wallet} color="amber" />
+          {resultado.modo === 'quantidade'
+            ? <StatCard title="Custo dos fardos" value={formatCurrency(resultado.r.custoMercadoria)} icon={DollarSign} color="purple" />
+            : resultado.modo === 'unidades'
+              ? <StatCard title="Sobra de unidades" value={fmtNum(resultado.r.sobraUnidades)} icon={Package} color="purple" />
+              : <StatCard title="Sobra do investimento" value={formatCurrency(resultado.r.sobra)} icon={DollarSign} color="purple" />}
+          <StatCard title="Custo por unidade" value={formatCurrency(resultado.r.custoUnidade)} icon={Package} color="blue" />
+          <StatCard title={resultado.modo === 'unidades' ? 'Receita das unidades a vender' : 'Receita vendendo tudo'} value={formatCurrency(resultado.r.receita)} icon={TrendingUp} color="emerald" />
           <StatCard
             title="Lucro"
-            value={formatCurrency(r.lucro)}
+            value={formatCurrency(resultado.r.lucro)}
             icon={TrendingUp}
-            color={r.lucro >= 0 ? 'emerald' : 'red'}
+            color={resultado.r.lucro >= 0 ? 'emerald' : 'red'}
           />
-          <StatCard title="Margem de lucro" value={r.margem.toFixed(1).replace('.', ',') + '%'} icon={Percent} color="cyan" />
+          <StatCard title="Margem de lucro" value={resultado.r.margem.toFixed(1).replace('.', ',') + '%'} icon={Percent} color="cyan" />
         </div>
+        )}
       </div>
 
       <Card className="p-6 mb-6">
@@ -208,14 +248,14 @@ export default function CalculadoraComerciante() {
           <div>
             <p className="text-sm text-slate-500 font-medium">Ponto de equilíbrio</p>
             <p className="text-base text-slate-900 mt-1">
-              {temConta ? (
+              {resultado ? (
                 <>
-                  Você precisa vender <b>{fmtNum(r.equilibrio)} unidades</b> para pagar o custo total
-                  {r.unidades > 0 && (
-                    <> — de {fmtNum(r.unidades)} unidades compradas, as outras <b>{fmtNum(Math.max(r.unidades - r.equilibrio, 0))}</b> são lucro.</>
+                  Você precisa vender <b>{fmtNum(resultado.r.equilibrio)} unidades</b> para pagar o custo total
+                  {resultado.r.unidades > 0 && (
+                    <> — de {fmtNum(resultado.r.unidades)} unidades compradas, as outras <b>{fmtNum(Math.max(resultado.r.unidades - resultado.r.equilibrio, 0))}</b> são lucro.</>
                   )}
                 </>
-              ) : 'Preencha os valores ao lado para ver quantas unidades precisa vender para empatar.'}
+              ) : 'Preencha os valores e aperte Calcular para ver quantas unidades precisa vender para empatar.'}
             </p>
           </div>
         </div>
