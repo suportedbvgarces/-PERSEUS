@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 
 const sql = neon(process.env.DATABASE_URL);
 const SECRET = process.env.PGPASSWORD || process.env.DATABASE_URL;
-const ENTITIES = ['ActivityLog','Checklist','Client','Contract','Document','Employee','FinanceEntry','Manual','MarketingCampaign','Order','Product','StockMovement'];
+const ENTITIES = ['ActivityLog','Checklist','Client','Contract','Document','Employee','FinanceEntry','Manual','MarketingCampaign','Order','Product','StockMovement','CalculoComerciante'];
 
 async function ensure() {
   await sql`CREATE TABLE IF NOT EXISTS perseus_users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), full_name text NOT NULL, email text UNIQUE NOT NULL, password_hash text NOT NULL, role text NOT NULL DEFAULT 'operador', created_date timestamptz NOT NULL DEFAULT now())`;
