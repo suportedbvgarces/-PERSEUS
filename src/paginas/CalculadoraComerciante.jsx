@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PageHeader, Card, StatCard, formatCurrency } from '@/componentes/ui-kit';
 import { base44 } from '@/API/base44Client';
-import { Calculator, Package, Boxes, DollarSign, TrendingUp, Percent, Target, Wallet, Save, Trash2, CheckCircle2 } from 'lucide-react';
+import { Calculator, Package, Boxes, DollarSign, TrendingUp, Percent, Target, Wallet, Save, Trash2, CheckCircle2, Download, Printer, FileSpreadsheet, FileText, FileJson } from 'lucide-react';
 
 // Converte texto em formato brasileiro ("1.234,56") para número.
 function parseBR(valor) {
@@ -130,6 +130,137 @@ export default function CalculadoraComerciante() {
       setErro(e?.message || 'Não foi possível apagar.');
     }
   };
+
+  // Exportação (mesmo padrão da Contabilidade): PDF por janela de impressão, Excel, CSV e JSON.
+  const nomeModo = (m) => (m === 'quantidade' ? 'Pela quantidade de fardos' : m === 'unidades' ? 'Pelas unidades a vender' : 'Pelo valor que tenho');
+
+  // Normaliza o resultado atual ou um cálculo salvo num objeto único de exportação.
+  const dadosExportacao = (fonte) => {
+    if (fonte && fonte.r) { // foto do botão Calcular
+      const sr = fonte.r;
+      return {
+        titulo: 'Calculadora do Comerciante — Perseus',
+        gerado_em: new Date().toLocaleString('pt-BR'),
+        modo: nomeModo(fonte.modo),
+        entradas: {
+          investimento: fonte.modo === 'valor' ? parseBR(fonte.investimento) : null,
+          quantidade_fardos: fonte.modo === 'quantidade' ? Math.floor(parseBR(fonte.qtdFardos)) : null,
+          unidades_a_vender: fonte.modo === 'unidades' ? Math.floor(parseBR(fonte.qtdUnidades)) : null,
+          preco_fardo: parseBR(fonte.precoPacote),
+          unidades_por_pacote: Math.floor(parseBR(fonte.unidadesPacote)),
+          preco_venda_unidade: parseBR(fonte.precoVenda),
+          outros_custos: parseBR(fonte.outrosCustos),
+        },
+        resultados: {
+          fardos: sr.pacotes,
+          total_unidades: sr.unidades,
+          unidades_vendidas: sr.unidadesVendidas,
+          sobra_unidades: sr.sobraUnidades,
+          custo_mercadoria: sr.custoMercadoria,
+          custo_total: sr.custoTotal,
+          sobra_investimento: fonte.modo === 'valor' ? sr.sobra : null,
+          custo_por_unidade: sr.custoUnidade,
+          receita: sr.receita,
+          lucro: sr.lucro,
+          margem_percentual: Number(sr.margem.toFixed(2)),
+          ponto_equilibrio_unidades: sr.equilibrio,
+        },
+      };
+    }
+    const s = fonte || {}; // cálculo salvo no banco
+    return {
+      titulo: 'Calculadora do Comerciante — Perseus',
+      gerado_em: new Date().toLocaleString('pt-BR'),
+      salvo_em: fmtData(s.created_date),
+      modo: nomeModo(s.modo),
+      entradas: {
+        investimento: s.investimento ?? null,
+        quantidade_fardos: s.quantidade_fardos ?? null,
+        preco_fardo: s.preco_fardo ?? null,
+        unidades_por_pacote: s.unidades_por_pacote ?? null,
+        preco_venda_unidade: s.preco_venda ?? null,
+        outros_custos: s.outros_custos ?? null,
+      },
+      resultados: {
+        fardos: s.pacotes ?? null,
+        total_unidades: s.unidades ?? null,
+        custo_total: s.custo_total ?? null,
+        receita: s.receita ?? null,
+        lucro: s.lucro ?? null,
+        margem_percentual: s.margem ?? null,
+        ponto_equilibrio_unidades: s.ponto_equilibrio ?? null,
+      },
+    };
+  };
+
+  const linhasExportacao = (d) => {
+    const moeda = (v) => (v == null ? '' : formatCurrency(v));
+    const num = (v) => (v == null ? '' : fmtNum(v));
+    const linhas = [['Seção', 'Campo', 'Valor'], ['Cálculo', 'Modo', d.modo], ['Cálculo', 'Gerado em', d.gerado_em]];
+    if (d.salvo_em) linhas.push(['Cálculo', 'Salvo em', d.salvo_em]);
+    const e = d.entradas;
+    if (e.investimento != null) linhas.push(['Entradas', 'Valor disponível para investir', moeda(e.investimento)]);
+    if (e.quantidade_fardos != null) linhas.push(['Entradas', 'Quantidade de fardos', num(e.quantidade_fardos)]);
+    if (e.unidades_a_vender != null) linhas.push(['Entradas', 'Unidades que quero vender', num(e.unidades_a_vender)]);
+    linhas.push(['Entradas', 'Preço do fardo/pacote', moeda(e.preco_fardo)]);
+    linhas.push(['Entradas', 'Unidades por pacote', num(e.unidades_por_pacote)]);
+    linhas.push(['Entradas', 'Preço de venda por unidade', moeda(e.preco_venda_unidade)]);
+    linhas.push(['Entradas', 'Outros custos', moeda(e.outros_custos)]);
+    const r = d.resultados;
+    linhas.push(['Resultados', 'Fardos', num(r.fardos)]);
+    linhas.push(['Resultados', 'Total de unidades', num(r.total_unidades)]);
+    if (r.unidades_vendidas != null) linhas.push(['Resultados', 'Unidades vendidas', num(r.unidades_vendidas)]);
+    if (r.sobra_unidades != null) linhas.push(['Resultados', 'Sobra de unidades', num(r.sobra_unidades)]);
+    if (r.custo_mercadoria != null) linhas.push(['Resultados', 'Custo da mercadoria', moeda(r.custo_mercadoria)]);
+    linhas.push(['Resultados', 'Custo total', moeda(r.custo_total)]);
+    if (r.sobra_investimento != null) linhas.push(['Resultados', 'Sobra do investimento', moeda(r.sobra_investimento)]);
+    if (r.custo_por_unidade != null) linhas.push(['Resultados', 'Custo por unidade', moeda(r.custo_por_unidade)]);
+    linhas.push(['Resultados', 'Receita', moeda(r.receita)]);
+    linhas.push(['Resultados', 'Lucro', moeda(r.lucro)]);
+    linhas.push(['Resultados', 'Margem de lucro', r.margem_percentual == null ? '' : String(r.margem_percentual).replace('.', ',') + '%']);
+    linhas.push(['Resultados', 'Ponto de equilíbrio (unidades)', num(r.ponto_equilibrio_unidades)]);
+    return linhas;
+  };
+
+  const baixar = (nome, conteudo, tipo) => {
+    const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+    const a = document.createElement('a');
+    a.href = url; a.download = nome; a.click();
+    URL.revokeObjectURL(url);
+  };
+  const exportarCSV = (fonte) => baixar('calculo-comerciante-perseus.csv',
+    '﻿' + linhasExportacao(dadosExportacao(fonte)).map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n'),
+    'text/csv;charset=utf-8');
+  const exportarExcel = (fonte) => baixar('calculo-comerciante-perseus.xls',
+    '﻿<html><head><meta charset="utf-8"></head><body><table border="1">' +
+    linhasExportacao(dadosExportacao(fonte)).map((l) => '<tr>' + l.map((c) => `<td>${String(c).replace(/</g, '&lt;')}</td>`).join('') + '</tr>').join('') +
+    '</table></body></html>',
+    'application/vnd.ms-excel;charset=utf-8');
+  const exportarJSON = (fonte) => baixar('calculo-comerciante-perseus.json', JSON.stringify(dadosExportacao(fonte), null, 2), 'application/json;charset=utf-8');
+  const exportarPDF = (fonte) => {
+    const d = dadosExportacao(fonte);
+    const linhas = linhasExportacao(d).slice(1)
+      .map((l) => `<tr><td>${l[0]}</td><td>${l[1]}</td><td style="text-align:right">${l[2]}</td></tr>`).join('');
+    const w = window.open('', '_blank');
+    if (!w) { setErro('O navegador bloqueou a janela do PDF. Libere pop-ups e tente de novo.'); return; }
+    w.document.write(`<html><head><title>Calculadora do Comerciante — Perseus</title><meta charset="utf-8">
+      <style>body{font-family:Arial,sans-serif;padding:32px;color:#0f172a}h1{font-size:20px}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{border:1px solid #cbd5e1;padding:8px;font-size:13px}th{background:#f1f5f9;text-align:left}</style></head>
+      <body><h1>Calculadora do Comerciante — Perseus</h1><p>${d.modo} · ${d.gerado_em}</p>
+      <table><tr><th>Seção</th><th>Campo</th><th>Valor</th></tr>${linhas}</table>
+      </body></html>`);
+    w.document.close();
+    w.focus();
+    w.print();
+  };
+
+  const botoesExportar = (fonte, compacto = false) => (
+    <div className={`grid ${compacto ? 'grid-cols-4' : 'grid-cols-2 sm:grid-cols-4'} gap-2`}>
+      <button type="button" onClick={() => exportarPDF(fonte)} className="rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-medium px-3 py-2.5 text-sm flex items-center justify-center gap-1.5"><Printer className="w-4 h-4" /> PDF</button>
+      <button type="button" onClick={() => exportarExcel(fonte)} className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-3 py-2.5 text-sm flex items-center justify-center gap-1.5"><FileSpreadsheet className="w-4 h-4" /> Excel</button>
+      <button type="button" onClick={() => exportarCSV(fonte)} className="rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 font-medium px-3 py-2.5 text-sm flex items-center justify-center gap-1.5"><FileText className="w-4 h-4" /> CSV</button>
+      <button type="button" onClick={() => exportarJSON(fonte)} className="rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 font-medium px-3 py-2.5 text-sm flex items-center justify-center gap-1.5"><FileJson className="w-4 h-4" /> JSON</button>
+    </div>
+  );
 
   const alterar = (setValor) => (v) => {
     setValor(v);
@@ -261,12 +392,21 @@ export default function CalculadoraComerciante() {
         </div>
       </Card>
 
+      {resultado && !desatualizado && (
+        <Card className="p-6 mb-6">
+          <h3 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2"><Download className="w-4 h-4 text-cyan-600" /> Exportar este cálculo</h3>
+          {botoesExportar(resultado)}
+          <p className="text-xs text-slate-400 mt-3">No PDF, abre a janela de impressão — escolha “Salvar como PDF”.</p>
+        </Card>
+      )}
+
       {salvos.length > 0 && (
         <Card className="p-6">
           <h2 className="text-base font-semibold text-slate-900 mb-4">Cálculos salvos</h2>
           <div className="space-y-3">
             {salvos.map((s) => (
-              <div key={s.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-4 py-3">
+              <div key={s.id} className="rounded-lg border border-slate-200 px-4 py-3">
+                <div className="flex items-center justify-between gap-3">
                 <div className="text-sm text-slate-700">
                   <b className="text-slate-900">{fmtNum(s.pacotes)} fardos</b> · {fmtNum(s.unidades)} unidades · custo {formatCurrency(s.custo_total || 0)} · receita {formatCurrency(s.receita || 0)} ·{' '}
                   <b className={s.lucro >= 0 ? 'text-emerald-700' : 'text-red-600'}>lucro {formatCurrency(s.lucro || 0)}</b>
@@ -276,6 +416,8 @@ export default function CalculadoraComerciante() {
                   className="shrink-0 rounded-lg border border-slate-300 p-2 text-slate-500 hover:text-red-600 hover:border-red-300">
                   <Trash2 className="w-4 h-4" />
                 </button>
+                </div>
+                <div className="mt-3">{botoesExportar(s, true)}</div>
               </div>
             ))}
           </div>
