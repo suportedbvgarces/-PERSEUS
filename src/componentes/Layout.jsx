@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '@/biblioteca/AuthContext';
-import { LayoutDashboard, Users, Package, ShoppingCart, Warehouse, UserCircle, DollarSign, Megaphone, BarChart3, Calendar, CheckSquare, BookOpen, Scale, FolderOpen, BrainCircuit, Settings, ScrollText, ChevronDown, Boxes, TrendingUp, Network, LogOut, Menu, Calculator } from 'lucide-react';
+import { LayoutDashboard, Users, Package, ShoppingCart, Warehouse, UserCircle, DollarSign, Megaphone, BarChart3, Calendar, CheckSquare, BookOpen, Scale, FolderOpen, BrainCircuit, Settings, ScrollText, ChevronDown, Boxes, TrendingUp, Network, LogOut, Menu, Calculator, Landmark } from 'lucide-react';
 
 const modules = [
   { label: 'Operações', icon: Boxes, items: [
@@ -13,6 +13,7 @@ const modules = [
   { label: 'Gestão', icon: TrendingUp, items: [
     { label: 'Financeiro', path: '/financeiro', icon: DollarSign },
     { label: 'Calculadora do Comerciante', path: '/calculadora-comerciante', icon: Calculator },
+    { label: 'Contabilidade', path: '/contabilidade', icon: Landmark },
     { label: 'Relatórios', path: '/relatorios', icon: BarChart3 },
     { label: 'Indicadores', path: '/indicadores', icon: TrendingUp },
     { label: 'Agenda', path: '/agenda', icon: Calendar },

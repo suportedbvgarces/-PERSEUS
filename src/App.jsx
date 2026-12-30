@@ -15,6 +15,7 @@ import Estoque from '@/paginas/Estoque';
 import Clientes from '@/paginas/Clientes';
 import Financeiro from '@/paginas/Financeiro';
 import CalculadoraComerciante from '@/paginas/CalculadoraComerciante';
+import Contabilidade from '@/paginas/Contabilidade';
 import Marketing from '@/paginas/Marketing';
 import Relatorios from '@/paginas/Relatorios';
 import Indicadores from '@/paginas/Indicadores';
@@ -56,6 +57,7 @@ function App() {
                 <Route path="/clientes" element={<Clientes />} />
                 <Route path="/financeiro" element={<Financeiro />} />
                 <Route path="/calculadora-comerciante" element={<CalculadoraComerciante />} />
+                <Route path="/contabilidade" element={<Contabilidade />} />
                 <Route path="/marketing" element={<Marketing />} />
                 <Route path="/relatorios" element={<Relatorios />} />
                 <Route path="/indicadores" element={<Indicadores />} />
