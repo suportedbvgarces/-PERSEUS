@@ -17,9 +17,10 @@ const fmtData = (d) => (d ? new Date(d).toLocaleString('pt-BR', { dateStyle: 'sh
 export default function CalculadoraComerciante() {
   // Campos começam VAZIOS: quem preenche é o usuário.
   // Nada é salvo automaticamente — só grava no banco quando ele aperta "Salvar cálculo".
-  const [modo, setModo] = useState('valor'); // 'valor' ou 'quantidade'
+  const [modo, setModo] = useState('valor'); // 'valor', 'quantidade' ou 'unidades'
   const [investimento, setInvestimento] = useState('');
   const [qtdFardos, setQtdFardos] = useState('');
+  const [qtdUnidades, setQtdUnidades] = useState('');
   const [precoPacote, setPrecoPacote] = useState('');
   const [unidadesPacote, setUnidadesPacote] = useState('');
   const [precoVenda, setPrecoVenda] = useState('');
@@ -48,28 +49,33 @@ export default function CalculadoraComerciante() {
     const pv = parseBR(precoVenda);
     const oc = parseBR(outrosCustos);
 
+    const alvoUnidades = Math.max(Math.floor(parseBR(qtdUnidades)), 0);
     const pacotes = modo === 'quantidade'
       ? Math.max(Math.floor(parseBR(qtdFardos)), 0)
-      : (pp > 0 ? Math.floor(inv / pp) : 0);
+      : modo === 'unidades'
+        ? (up > 0 && alvoUnidades > 0 ? Math.ceil(alvoUnidades / up) : 0)
+        : (pp > 0 ? Math.floor(inv / pp) : 0);
     const unidades = pacotes * Math.max(up, 0);
     const custoMercadoria = pacotes * pp;
     const custoTotal = custoMercadoria + oc;
     const sobra = inv - custoMercadoria;
     const custoUnidade = unidades > 0 ? custoTotal / unidades : 0;
-    const receita = unidades * pv;
+    const unidadesVendidas = modo === 'unidades' ? Math.min(alvoUnidades, unidades) : unidades;
+    const sobraUnidades = Math.max(unidades - alvoUnidades, 0);
+    const receita = unidadesVendidas * pv;
     const lucro = receita - custoTotal;
     const margem = receita > 0 ? (lucro / receita) * 100 : 0;
     const equilibrio = pv > 0 ? Math.ceil(custoTotal / pv) : 0;
 
-    return { pacotes, unidades, custoMercadoria, custoTotal, sobra, custoUnidade, receita, lucro, margem, equilibrio };
-  }, [modo, investimento, qtdFardos, precoPacote, unidadesPacote, precoVenda, outrosCustos]);
+    return { pacotes, unidades, unidadesVendidas, sobraUnidades, custoMercadoria, custoTotal, sobra, custoUnidade, receita, lucro, margem, equilibrio };
+  }, [modo, investimento, qtdFardos, qtdUnidades, precoPacote, unidadesPacote, precoVenda, outrosCustos]);
 
   const temConta = r.pacotes > 0 && parseBR(precoPacote) > 0 && parseBR(unidadesPacote) > 0 && parseBR(precoVenda) > 0;
 
   const salvar = async () => {
     setMensagem(''); setErro('');
     if (!temConta) {
-      setErro('Preencha os valores primeiro: fardos (ou valor), preço do fardo, unidades por pacote e preço de venda.');
+      setErro('Preencha os valores primeiro: valor, fardos ou unidades a vender, preço do fardo, unidades por pacote e preço de venda.');
       return;
     }
     setSalvando(true);
@@ -133,7 +139,7 @@ export default function CalculadoraComerciante() {
           <h2 className="text-base font-semibold text-slate-900 mb-4 flex items-center gap-2">
             <Calculator className="w-5 h-5 text-cyan-600" /> Sua compra
           </h2>
-          <div className="grid grid-cols-2 gap-2 mb-4">
+          <div className="grid grid-cols-3 gap-2 mb-4">
             <button type="button" onClick={() => setModo('valor')}
               className={`rounded-lg px-3 py-2.5 text-sm font-medium border ${modo === 'valor' ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-slate-700 border-slate-300'}`}>
               Pelo valor que tenho
@@ -142,11 +148,17 @@ export default function CalculadoraComerciante() {
               className={`rounded-lg px-3 py-2.5 text-sm font-medium border ${modo === 'quantidade' ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-slate-700 border-slate-300'}`}>
               Pela quantidade de fardos
             </button>
+            <button type="button" onClick={() => setModo('unidades')}
+              className={`rounded-lg px-3 py-2.5 text-sm font-medium border ${modo === 'unidades' ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-slate-700 border-slate-300'}`}>
+              Pelas unidades a vender
+            </button>
           </div>
           <div className="space-y-4">
             {modo === 'valor'
               ? campo('Valor disponível para investir (R$)', investimento, setInvestimento, 'Ex.: 700')
-              : campo('Quantidade de fardos', qtdFardos, setQtdFardos, 'Ex.: 50')}
+              : modo === 'quantidade'
+                ? campo('Quantidade de fardos', qtdFardos, setQtdFardos, 'Ex.: 50')
+                : campo('Unidades que quero vender', qtdUnidades, setQtdUnidades, 'Ex.: 600')}
             {campo('Preço do fardo/pacote (R$)', precoPacote, setPrecoPacote, 'Ex.: 9')}
             {campo('Unidades por pacote', unidadesPacote, setUnidadesPacote, 'Ex.: 12')}
             {campo('Preço de venda por unidade (R$)', precoVenda, setPrecoVenda, 'Ex.: 5')}
@@ -168,14 +180,16 @@ export default function CalculadoraComerciante() {
         </Card>
 
         <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <StatCard title={modo === 'quantidade' ? 'Fardos comprados' : 'Pacotes que dá pra comprar'} value={fmtNum(r.pacotes)} icon={Boxes} color="cyan" />
+          <StatCard title={modo === 'quantidade' ? 'Fardos comprados' : modo === 'unidades' ? 'Fardos que precisa comprar' : 'Pacotes que dá pra comprar'} value={fmtNum(r.pacotes)} icon={Boxes} color="cyan" />
           <StatCard title="Total de unidades" value={fmtNum(r.unidades)} icon={Package} color="blue" />
-          <StatCard title="Custo total" value={formatCurrency(r.custoTotal)} icon={Wallet} color="amber" />
+          <StatCard title={modo === 'unidades' ? 'Custo total a investir' : 'Custo total'} value={formatCurrency(r.custoTotal)} icon={Wallet} color="amber" />
           {modo === 'quantidade'
             ? <StatCard title="Custo dos fardos" value={formatCurrency(r.custoMercadoria)} icon={DollarSign} color="purple" />
-            : <StatCard title="Sobra do investimento" value={formatCurrency(r.sobra)} icon={DollarSign} color="purple" />}
+            : modo === 'unidades'
+              ? <StatCard title="Sobra de unidades" value={fmtNum(r.sobraUnidades)} icon={Package} color="purple" />
+              : <StatCard title="Sobra do investimento" value={formatCurrency(r.sobra)} icon={DollarSign} color="purple" />}
           <StatCard title="Custo por unidade" value={formatCurrency(r.custoUnidade)} icon={Package} color="blue" />
-          <StatCard title="Receita vendendo tudo" value={formatCurrency(r.receita)} icon={TrendingUp} color="emerald" />
+          <StatCard title={modo === 'unidades' ? 'Receita das unidades a vender' : 'Receita vendendo tudo'} value={formatCurrency(r.receita)} icon={TrendingUp} color="emerald" />
           <StatCard
             title="Lucro"
             value={formatCurrency(r.lucro)}
